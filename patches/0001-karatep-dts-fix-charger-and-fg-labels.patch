@@ -1,0 +1,36 @@
+diff --git a/arch/arm64/boot/dts/qcom/msm8937-pmi8950-karatep-row.dts b/arch/arm64/boot/dts/qcom/msm8937-pmi8950-karatep-row.dts
+index 6b6e09b4b..f71919304 100644
+--- a/arch/arm64/boot/dts/qcom/msm8937-pmi8950-karatep-row.dts
++++ b/arch/arm64/boot/dts/qcom/msm8937-pmi8950-karatep-row.dts
+@@ -28,11 +28,11 @@
+ 	};
+ };
+ 
+-&pmi8950_charger {
++&qpnp_smbcharger {
+ 	qcom,float-voltage-mv = <4400>;
+ };
+ 
+-&pmi8950_fg {
++&qpnp_fg {
+ 	qcom,thermal-coefficients = [DA 86 F0 50 08 3C];
+ 	qcom,fg-cutoff-voltage-mv = <3300>;
+ };
+diff --git a/arch/arm64/boot/dts/qcom/msm8937-pmi8950-karatep.dts b/arch/arm64/boot/dts/qcom/msm8937-pmi8950-karatep.dts
+index f1ce93b22..991e59c17 100644
+--- a/arch/arm64/boot/dts/qcom/msm8937-pmi8950-karatep.dts
++++ b/arch/arm64/boot/dts/qcom/msm8937-pmi8950-karatep.dts
+@@ -27,11 +27,11 @@
+ 	};
+ };
+ 
+-&pmi8950_charger {
++&qpnp_smbcharger {
+ 	qcom,float-voltage-mv = <4200>;
+ };
+ 
+-&pmi8950_fg {
++&qpnp_fg {
+ 	qcom,cold-bat-decidegc = <(-100)>;
+ 	qcom,cool-bat-decidegc = <(-100)>;
+ 	qcom,hot-bat-decidegc = <550>;
