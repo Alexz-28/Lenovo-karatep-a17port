@@ -1,0 +1,26 @@
+name: Inspect ROM boot image
+on:
+  push:
+    paths: ['tools/inspect_boot.py', '.github/workflows/inspect-rom.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    env:
+      ROM_URL: https://github.com/mohamed4k-1/los19/releases/download/karatep-twrp-47423399788/lineageos-19.1-karatep.zip
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and inspect
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/rom.zip" "$ROM_URL"
+          sha256sum "$RUNNER_TEMP/rom.zip"
+          unzip -l "$RUNNER_TEMP/rom.zip"
+          mkdir "$RUNNER_TEMP/x"
+          unzip -q "$RUNNER_TEMP/rom.zip" boot.img -d "$RUNNER_TEMP/x"
+          python3 -I tools/inspect_boot.py "$RUNNER_TEMP/x/boot.img" | tee report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rom-boot-report
+          path: report.txt

@@ -1,0 +1,28 @@
+name: Build karatep 4.9 kernel
+on:
+  push:
+    paths: ['build.sh', 'patches/**', '.github/workflows/kernel.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi bc bison flex libssl-dev libelf-dev device-tree-compiler python-is-python3
+      - name: Build
+        run: ./build.sh
+      - name: Collect
+        run: |
+          mkdir dist
+          cp work/out/arch/arm64/boot/Image.gz-dtb work/out/.config dist/
+          (cd dist && sha256sum Image.gz-dtb > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karatep-4.9-kernel
+          path: dist/
+          include-hidden-files: true
