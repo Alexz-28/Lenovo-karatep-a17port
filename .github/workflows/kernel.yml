@@ -1,7 +1,7 @@
 name: Build karatep 4.9 kernel
 on:
   push:
-    paths: ['build.sh', 'patches/**', '.github/workflows/kernel.yml']
+    paths: ['build.sh', 'patches/**', 'tools/repack_boot.py', '.github/workflows/kernel.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +21,17 @@ jobs:
           mkdir dist
           cp work/out/arch/arm64/boot/Image.gz-dtb work/out/.config dist/
           (cd dist && sha256sum Image.gz-dtb > SHA256SUMS)
+      - name: Make experimental test boot image
+        env:
+          ROM_URL: https://github.com/mohamed4k-1/los19/releases/download/karatep-twrp-47423399788/lineageos-19.1-karatep.zip
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/rom.zip" "$ROM_URL"
+          mkdir "$RUNNER_TEMP/x"
+          unzip -q "$RUNNER_TEMP/rom.zip" boot.img -d "$RUNNER_TEMP/x"
+          cp "$RUNNER_TEMP/x/boot.img" dist/restore-boot-los19.img
+          python3 -I tools/repack_boot.py dist/restore-boot-los19.img dist/Image.gz-dtb dist/UNTESTED-test-boot.img
+          python3 -I tools/inspect_boot.py dist/UNTESTED-test-boot.img
+          (cd dist && sha256sum Image.gz-dtb *.img > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: karatep-4.9-kernel
