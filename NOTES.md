@@ -10,3 +10,19 @@
 - Test only with `fastboot boot UNTESTED-test-boot.img` (RAM only). Never `fastboot flash` it.
 - Likely problems: ROM's vendor files and init scripts were made for 3.18
 - Rules: do not call any image safe to flash until it has been tested on the phone
+
+## Paused 2026-12-06 02:10: phone does not boot
+- Symptom: goes to TWRP, runs OpenRecoveryScript (~10 s), reboots, repeats. Fastboot works.
+- /data failed to mount ("Invalid argument") already before any erase. Cause unknown.
+- Done from fastboot: erased cache, userdata, misc. `fastboot format userdata` fails on the PC (apparently missing mke2fs.exe).
+- Suggested flashing LOS 19.1 from fastboot: boot.img->boot, vendor.raw->preload, system.raw->system. Per-step OKAY results were not confirmed. Still loops.
+- userdata is blank, so mount errors for /data are expected now.
+- No report that the 4.9 test image was ever run.
+
+### Resume here
+1. Get full platform-tools (with mke2fs.exe), then `fastboot format:ext4 userdata`, `fastboot erase misc`, `fastboot reboot`.
+2. If still looping, collect read-only logs during TWRP:
+   `adb wait-for-recovery`, then `adb shell dmesg`, `adb shell cat /tmp/recovery.log`
+3. Check dmesg for mmc errors before concluding anything about the eMMC.
+4. Try a fresh TWRP and a known ROM.
+5. Only after a ROM boots normally, return to the 4.9 kernel test.
