@@ -7,9 +7,9 @@ on:
         required: false
         default: ''
       kernel_ref:
-        description: 'Branch of mohamed4k-1/linux'
+        description: 'Commit or branch of mohamed4k-1/linux. Default = the commit your ROM kernel was built from (its dtb is byte-identical).'
         required: false
-        default: 'msm89x7/7.1.3'
+        default: 'c177d1200b75bb8cebbfa7da4ab4477d3888e695'
       bakasu_ref:
         description: 'BakaSU commit or tag (pinned for reproducible builds)'
         required: false
@@ -28,7 +28,7 @@ jobs:
     env:
       KERNEL_REPO: https://github.com/mohamed4k-1/linux
       DEVICE_REPO: https://github.com/mohamed4k-1/android_device_lenovo_karatep_mainline
-      KERNEL_REF: ${{ inputs.kernel_ref || 'msm89x7/7.1.3' }}
+      KERNEL_REF: ${{ inputs.kernel_ref || 'c177d1200b75bb8cebbfa7da4ab4477d3888e695' }}
       BAKASU_REF: ${{ inputs.bakasu_ref || '4ccbfff022d30158990098e915066f10dc273534' }}
       ROM_URL: ${{ inputs.rom_url }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -38,8 +38,16 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq clang lld llvm bc bison flex libssl-dev libelf-dev libdw-dev dwarves rsync cpio zstd lz4 xz-utils device-tree-compiler ccache python3
-          clang --version | head -1; pahole --version
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev libdw-dev dwarves rsync cpio zstd lz4 xz-utils device-tree-compiler ccache python3 wget lsb-release software-properties-common gnupg
+          # The ROM kernel was built with clang 22, rustc 1.93.1 and bindgen 0.72.0; use the same.
+          wget -q -O llvm.sh https://apt.llvm.org/llvm.sh
+          if sudo bash llvm.sh 22 all; then LLVMV=22; else echo "::warning::clang 22 not available, falling back to 21"; sudo bash llvm.sh 21 all; LLVMV=21; fi
+          echo "/usr/lib/llvm-$LLVMV/bin" >> "$GITHUB_PATH"
+          echo "LIBCLANG_PATH=/usr/lib/llvm-$LLVMV/lib" >> "$GITHUB_ENV"
+          rustup toolchain install 1.93.1 --profile minimal --component rust-src
+          rustup default 1.93.1
+          cargo install --locked bindgen-cli --version 0.72.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - uses: actions/cache@v4
         with:
@@ -47,9 +55,16 @@ jobs:
           key: bakasu-ccache-${{ github.run_id }}
           restore-keys: bakasu-ccache-
 
+      - name: Show toolchain
+        run: |
+          clang --version | head -1; ld.lld --version | head -1; pahole --version
+          rustc --version; bindgen --version; rustc --print sysroot
+
       - name: Get sources
         run: |
-          git clone --depth 1 -b "$KERNEL_REF" "$KERNEL_REPO" kernel
+          git init -q kernel
+          git -C kernel fetch --depth 1 "$KERNEL_REPO" "$KERNEL_REF"
+          git -C kernel checkout -q FETCH_HEAD
           git clone "$DEVICE_REPO" device
           git clone https://github.com/Baka-SU/BakaSU kernel/KernelSU
           git -C kernel/KernelSU checkout -q "$BAKASU_REF"
@@ -101,7 +116,7 @@ jobs:
               device/configs/kernel/fixup.config bakasu/bakasu.config
           fi
           make -C kernel O="$O" ARCH=arm64 LLVM=1 olddefconfig
-          for o in CONFIG_KSU=y CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_KALLSYMS_ALL=y CONFIG_SECURITY_SELINUX=y CONFIG_MODULES=y; do
+          for o in CONFIG_KSU=y CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_KALLSYMS_ALL=y CONFIG_SECURITY_SELINUX=y CONFIG_MODULES=y CONFIG_RUST=y CONFIG_MODVERSIONS=y CONFIG_DEBUG_INFO_BTF=y; do
             grep -qx "$o" "$O/.config" || { echo "::error::missing $o in final config"; exit 1; }
           done
           if [ -f work/rom.config ]; then
@@ -127,6 +142,9 @@ jobs:
           cp out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dts/qcom/msm8937-lenovo-karatep.dtb out/.config dist/
           echo "$REL" > dist/kernelrelease.txt
           if [ -f work/rom.bin ]; then
+            python3 -I bakasu/bootimg.py dtb work/rom.bin work/rom.dtb
+            if cmp -s work/rom.dtb dist/msm8937-lenovo-karatep.dtb; then echo "dtb identical to the ROM's: yes (same source as the ROM kernel)";
+            else echo "::warning::dtb differs from the ROM's, so this source is not what the ROM was built from"; fi
             ROMREL=$(python3 -I bakasu/bootimg.py info work/rom.bin | sed -n 's/^kernel release: //p')
             echo "ROM kernel: $ROMREL / new kernel: $REL"
             case "$ROMREL" in "$REL"*) ;; *) echo "::warning::kernel release differs from the ROM, so the ROM modules will probably not load";; esac
