@@ -1,0 +1,164 @@
+name: Build karatep mainline kernel with BakaSU
+on:
+  workflow_dispatch:
+    inputs:
+      rom_url:
+        description: 'URL of the working Android 17 boot.img or ROM zip (makes a flashable boot.img). Empty = compile test only.'
+        required: false
+        default: ''
+      kernel_ref:
+        description: 'Branch of mohamed4k-1/linux'
+        required: false
+        default: 'msm89x7/7.1.3'
+      bakasu_ref:
+        description: 'BakaSU commit or tag (pinned for reproducible builds)'
+        required: false
+        default: '4ccbfff022d30158990098e915066f10dc273534'
+  push:
+    paths: ['bakasu/**', '.github/workflows/bakasu-kernel.yml']
+permissions:
+  contents: read
+concurrency:
+  group: bakasu-kernel
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      KERNEL_REPO: https://github.com/mohamed4k-1/linux
+      DEVICE_REPO: https://github.com/mohamed4k-1/android_device_lenovo_karatep_mainline
+      KERNEL_REF: ${{ inputs.kernel_ref || 'msm89x7/7.1.3' }}
+      BAKASU_REF: ${{ inputs.bakasu_ref || '4ccbfff022d30158990098e915066f10dc273534' }}
+      ROM_URL: ${{ inputs.rom_url }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld llvm bc bison flex libssl-dev libelf-dev dwarves rsync cpio zstd lz4 xz-utils device-tree-compiler ccache python3
+          clang --version | head -1; pahole --version
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: bakasu-ccache-${{ github.run_id }}
+          restore-keys: bakasu-ccache-
+
+      - name: Get sources
+        run: |
+          git clone --depth 1 -b "$KERNEL_REF" "$KERNEL_REPO" kernel
+          git clone "$DEVICE_REPO" device
+          git clone https://github.com/Baka-SU/BakaSU kernel/KernelSU
+          git -C kernel/KernelSU checkout -q "$BAKASU_REF"
+          echo "kernel: $(git -C kernel log -1 --format='%h %s')"
+          echo "bakasu: $(git -C kernel/KernelSU log -1 --format='%h %s')"
+          # same edits as BakaSU's setup.sh, without its network pull
+          cd kernel
+          ln -sfn ../KernelSU/kernel drivers/kernelsu
+          printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
+          sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+
+      - name: Get the ROM boot image
+        id: rom
+        run: |
+          mkdir -p work
+          if [ -n "$ROM_URL" ]; then
+            curl -fsSL --retry 3 -o work/rom.bin "$ROM_URL"
+          elif [ -f bakasu/inputs/boot.img ]; then
+            cp bakasu/inputs/boot.img work/rom.bin
+          fi
+          if [ -f work/rom.bin ]; then
+            python3 -I bakasu/bootimg.py info work/rom.bin | tee work/rom-info.txt
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No ROM boot image given: compile test only, config is reconstructed and unverified."
+            echo "have=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure
+        run: |
+          set -e
+          export LOCALVERSION=
+          O=$PWD/out; mkdir -p "$O"
+          if [ "${{ steps.rom.outputs.have }}" = "true" ]; then
+            python3 -I bakasu/bootimg.py ikconfig work/rom.bin work/rom.config
+            cp work/rom.config "$O/.config"
+            cat bakasu/bakasu.config >> "$O/.config"   # later lines win
+          else
+            git clone --depth 1 -b lineage-24.0 https://github.com/me-cafebabe-aosp-mainline/android_kernel_mainline_configs cfg
+            git clone --depth 1 -b main https://android.googlesource.com/kernel/configs aosp-configs
+            F=cfg/fragments
+            kernel/scripts/kconfig/merge_config.sh -m -O "$O" \
+              device/configs/kernel/config-postmarketos-qcom-msm89x7.aarch64 \
+              $F/android-base-pre/common.config $F/android-base-pre/arm64.config \
+              aosp-configs/b/android-6.12/android-base.config \
+              $F/android-base-conditional/CONFIG_ARM64-y.config $F/common.config \
+              $F/y/compressed-firmware.config $F/y/fbcon.config \
+              $F/n/disable-clang-hardening-features.config $F/n/faster-build-time.config \
+              device/configs/kernel/fixup.config bakasu/bakasu.config
+          fi
+          make -C kernel O="$O" ARCH=arm64 LLVM=1 olddefconfig
+          for o in CONFIG_KSU=y CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_KALLSYMS_ALL=y CONFIG_SECURITY_SELINUX=y CONFIG_MODULES=y; do
+            grep -qx "$o" "$O/.config" || { echo "::error::missing $o in final config"; exit 1; }
+          done
+          if [ -f work/rom.config ]; then
+            echo "== config differences vs the ROM kernel (expected: only KSU and KALLSYMS_ALL)"
+            diff <(grep -E '^(CONFIG_|# CONFIG_)' work/rom.config | sort) <(grep -E '^(CONFIG_|# CONFIG_)' "$O/.config" | sort) | grep -E '^[<>]' || true
+          fi
+          echo "release: $(make -C kernel -s O="$O" ARCH=arm64 LLVM=1 kernelrelease)"
+
+      - name: Build kernel
+        run: |
+          export LOCALVERSION=
+          make -C kernel O=$PWD/out ARCH=arm64 LLVM=1 CC="ccache clang" -j"$(nproc)" Image.gz qcom/msm8937-lenovo-karatep.dtb
+          ccache -s | head -8
+
+      - name: Check build
+        run: |
+          set -e
+          export LOCALVERSION=
+          REL=$(make -C kernel -s O=$PWD/out ARCH=arm64 LLVM=1 kernelrelease)
+          echo "release: $REL"
+          echo "BakaSU symbols in vmlinux: $(llvm-nm out/vmlinux | grep -ci ksu)"
+          mkdir dist
+          cp out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dts/qcom/msm8937-lenovo-karatep.dtb out/.config dist/
+          echo "$REL" > dist/kernelrelease.txt
+          if [ -f work/rom.bin ]; then
+            ROMREL=$(python3 -I bakasu/bootimg.py info work/rom.bin | sed -n 's/^kernel release: //p')
+            echo "ROM kernel: $ROMREL / new kernel: $REL"
+            case "$ROMREL" in "$REL"*) ;; *) echo "::warning::kernel release differs from the ROM, so the ROM modules will probably not load";; esac
+          fi
+
+      - name: Make boot.img and flashable zip
+        if: steps.rom.outputs.have == 'true'
+        run: |
+          set -e
+          python3 -I bakasu/bootimg.py repack work/rom.bin dist/Image.gz dist/msm8937-lenovo-karatep.dtb dist/boot-bakasu.img
+          python3 -I bakasu/bootimg.py info dist/boot-bakasu.img
+          [ "$(stat -c%s dist/boot-bakasu.img)" -le 67108864 ] || { echo "::error::boot.img larger than the 64 MiB partition"; exit 1; }
+          python3 -I - <<'EOF'
+          import io, zipfile
+          d = open('work/rom.bin','rb').read()
+          if d[:2] == b'PK':
+              d = zipfile.ZipFile(io.BytesIO(d)).read('boot.img')
+          open('dist/stock-boot.img','wb').write(d)
+          EOF
+          mkdir -p zip/META-INF/com/google/android
+          cp bakasu/update-binary zip/META-INF/com/google/android/update-binary
+          echo '# dummy; flashing is done by update-binary' > zip/META-INF/com/google/android/updater-script
+          cp dist/boot-bakasu.img zip/boot.img
+          (cd zip && zip -qr ../dist/karatep-bakasu-flash.zip .)
+          cmp <(python3 -I bakasu/bootimg.py info dist/stock-boot.img | grep -v '^kernel') <(python3 -I bakasu/bootimg.py info dist/boot-bakasu.img | grep -v '^kernel') && echo "ramdisk size and cmdline unchanged"
+
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karatep-bakasu
+          path: dist/
+          include-hidden-files: true
+          retention-days: 30

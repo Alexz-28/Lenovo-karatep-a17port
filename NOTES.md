@@ -26,3 +26,12 @@
 3. Check dmesg for mmc errors before concluding anything about the eMMC.
 4. Try a fresh TWRP and a known ROM.
 5. Only after a ROM boots normally, return to the 4.9 kernel test.
+
+## 2026-12-24: Android 17 mainline boots; BakaSU build
+- The phone now runs LineageOS 24.0 (Android 17) on a mainline 7.1.3 kernel by mohamed4k-1 (booted through lk2nd).
+  Device tree: https://github.com/mohamed4k-1/android_device_lenovo_karatep_mainline
+- The 4.9 kernel in this repo is obsolete.
+- BakaSU (KernelSU fork) compiles on 7.1.3 in tracepoint mode, without edits; it needs CONFIG_KALLSYMS_ALL=y.
+- The kernel has MODVERSIONS off, so ROM modules load if the release string is exactly `7.1.3-msm89x7`.
+  Build with `LOCALVERSION=` set (empty) or git adds a "+".
+- Workflow: .github/workflows/bakasu-kernel.yml, tools in bakasu/.
