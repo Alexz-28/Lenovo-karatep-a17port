@@ -35,3 +35,8 @@
 - The kernel has MODVERSIONS off, so ROM modules load if the release string is exactly `7.1.3-msm89x7`.
   Build with `LOCALVERSION=` set (empty) or git adds a "+".
 - Workflow: .github/workflows/bakasu-kernel.yml, tools in bakasu/.
+- Run 51665900153 (compile test, no ROM image): OK, about 30 min. Release `7.1.3-msm89x7`, 458 ksu symbols in vmlinux.
+  The config in this run was reconstructed from the device fragments (it turns on MODVERSIONS and RUST). It is not verified against the ROM.
+- Next: run the workflow with `rom_url` set to the working Android 17 boot.img (or its zip). That reads the config from the ROM kernel
+  and produces boot-bakasu.img + flash zip. Check the "config differences" and "kernel release" lines in the log first.
+- Not tested on the phone.
