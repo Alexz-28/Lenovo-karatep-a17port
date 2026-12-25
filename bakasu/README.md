@@ -31,3 +31,18 @@ read the lk2nd part as the boot image and replace lk2nd's code with the Linux ke
 3. Go back: `fastboot flash boot stock-boot.img`.
 
 Untested on hardware. Status of the last run is in `NOTES.md`.
+
+## How to flash (learned from the dev's Magisk image)
+
+The dev's `karatep-a17-boot-magisk-v31.1.img` has **no lk2nd prefix** (14,727,168 bytes = the
+15,251,456-byte partition dump minus exactly 524,288 bytes of lk2nd). It is meant for
+`fastboot flash boot` in **lk2nd fastboot** (`adb reboot bootloader`, not the stock bootloader),
+which keeps lk2nd itself. So in lk2nd fastboot use the **`*-plain-for-fastboot-boot.img`** files
+(same layout), either with `fastboot boot` (no write) or `fastboot flash boot`.
+`boot-bakasu.img` / `boot-control-noroot.img` / `stock-boot.img` include lk2nd and are full
+partition images: do not flash those through lk2nd fastboot.
+
+Magisk image analysis: kernel and dtb are byte-identical to the stock ROM boot image; only the
+ramdisk differs (Magisk `init` replaces `/init`, original saved as `.backup/init.xz`, plus
+`overlay.d/sbin/magisk.xz`). So the dev's root does not touch the kernel, and the stock kernel
+boots fine on this phone with lk2nd fastboot.
