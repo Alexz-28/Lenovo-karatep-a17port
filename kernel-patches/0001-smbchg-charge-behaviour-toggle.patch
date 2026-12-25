@@ -1,0 +1,85 @@
+diff --git a/drivers/power/supply/qcom-smbchg.c b/drivers/power/supply/qcom-smbchg.c
+index 8ab06f218..31bfa8593 100644
+--- a/drivers/power/supply/qcom-smbchg.c
++++ b/drivers/power/supply/qcom-smbchg.c
+@@ -1312,6 +1312,12 @@ static int smbchg_get_property(struct power_supply *psy,
+ 	int ret;
+ 
+ 	switch (psp) {
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		val->intval = chip->charge_inhibit ?
++			POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE :
++			POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO;
++		ret = 0;
++		break;
+ 	case POWER_SUPPLY_PROP_STATUS:
+ 		val->intval = smbchg_get_status(chip);
+ 		break;
+@@ -1379,6 +1385,26 @@ static int smbchg_set_property(struct power_supply *psy,
+ 	case POWER_SUPPLY_PROP_ONLINE:
+ 		ret = smbchg_usb_enable(chip, val->intval);
+ 		break;
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		/*
++		 * User controlled "pause charging" (bypass-like): with the
++		 * battery charger disabled and USB input present, the system is
++		 * powered from the input.
++		 */
++		switch (val->intval) {
++		case POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO:
++			ret = smbchg_charging_enable(chip, true);
++			break;
++		case POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE:
++			ret = smbchg_charging_enable(chip, false);
++			break;
++		default:
++			return -EINVAL;
++		}
++		if (!ret)
++			chip->charge_inhibit = val->intval ==
++				POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE;
++		break;
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
+ 		/*
+ 		 * Prevent exceeding the maximum constant charge current
+@@ -1407,6 +1433,7 @@ static int smbchg_property_is_writeable(struct power_supply *psy,
+ 					enum power_supply_property psp)
+ {
+ 	switch (psp) {
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+ 	case POWER_SUPPLY_PROP_ONLINE:
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
+ 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
+@@ -1428,7 +1455,8 @@ static enum power_supply_property smbchg_props[] = {
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
+ 	POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT,
+ 	POWER_SUPPLY_PROP_USB_TYPE,
+-	POWER_SUPPLY_PROP_CHARGE_TERM_CURRENT
++	POWER_SUPPLY_PROP_CHARGE_TERM_CURRENT,
++	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR
+ };
+ 
+ static const struct power_supply_desc smbchg_usb_psy_desc = {
+@@ -1438,6 +1466,8 @@ static const struct power_supply_desc smbchg_usb_psy_desc = {
+ 		     BIT(POWER_SUPPLY_USB_TYPE_SDP) |
+ 		     BIT(POWER_SUPPLY_USB_TYPE_DCP) |
+ 		     BIT(POWER_SUPPLY_USB_TYPE_CDP),
++	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
++			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE),
+ 	.properties = smbchg_props,
+ 	.num_properties = ARRAY_SIZE(smbchg_props),
+ 	.get_property = smbchg_get_property,
+diff --git a/drivers/power/supply/qcom-smbchg.h b/drivers/power/supply/qcom-smbchg.h
+index 4f3b1a9cc..5ea1f9ad8 100644
+--- a/drivers/power/supply/qcom-smbchg.h
++++ b/drivers/power/supply/qcom-smbchg.h
+@@ -241,6 +241,9 @@ struct smbchg_chip {
+ 	struct power_supply_battery_info *batt_info;
+ 	struct power_supply *usb_psy;
+ 
++	/* user requested pause of battery charging (charge_behaviour) */
++	bool charge_inhibit;
++
+ 	struct regulator_desc otg_rdesc;
+ 	struct regulator_dev *otg_reg;
+ 	int otg_resets;

@@ -6,6 +6,10 @@ on:
         description: 'Comma separated subset of: official,next,suki,resuki (empty = all)'
         required: false
         default: ''
+      tweaks:
+        description: 'true = apply kernel-patches/*.patch (charge pause toggle, schedutil 500us) and bakasu/tweaks.config (zram lz4)'
+        required: false
+        default: 'true'
 permissions:
   contents: write
 concurrency:
@@ -40,6 +44,7 @@ jobs:
       KSU_REPO: ${{ matrix.repo }}
       KSU_CFG: ${{ matrix.cfg }}
       WANT: ${{ inputs.variants }}
+      TWEAKS: ${{ inputs.tweaks || 'true' }}
     steps:
       - name: Skip if not selected
         id: sel
@@ -91,6 +96,15 @@ jobs:
         if: steps.sel.outputs.run == 'true'
         run: python3 -I bakasu/lenient_modversions.py kernel
 
+      - name: Apply karatep kernel tweaks
+        if: steps.sel.outputs.run == 'true' && env.TWEAKS == 'true'
+        run: |
+          set -e
+          for p in kernel-patches/*.patch; do
+            echo "applying $p"; git -C kernel apply --index=false --whitespace=nowarn "$PWD/$p"
+          done
+          git -C kernel diff --stat -- drivers/power kernel/sched | tail -5
+
       - name: Configure
         if: steps.sel.outputs.run == 'true'
         run: |
@@ -101,11 +115,13 @@ jobs:
           python3 -I bakasu/bootimg.py ikconfig work-rom.bin rom.config
           cp rom.config "$O/.config"
           cat bakasu/common.config >> "$O/.config"
+          [ "$TWEAKS" = true ] && cat bakasu/tweaks.config >> "$O/.config"
           printf '%s\n' $KSU_CFG >> "$O/.config"
           make -C kernel O="$O" ARCH=arm64 LLVM=1 olddefconfig
           for o in CONFIG_KSU=y CONFIG_RUST=y CONFIG_MODVERSIONS=y CONFIG_DEBUG_INFO_BTF=y CONFIG_MODULE_ALLOW_BTF_MISMATCH=y CONFIG_SECURITY_SELINUX=y; do
             grep -qx "$o" "$O/.config" || { echo "::error::missing $o in final config"; exit 1; }
           done
+          if [ "$TWEAKS" = true ]; then grep -qx CONFIG_ZRAM_DEF_COMP_LZ4=y "$O/.config" || { echo "::error::zram lz4 default did not stick"; exit 1; }; grep -E '^CONFIG_ZRAM_DEF_COMP' "$O/.config"; fi
           echo "== KSU related options that ended up in the config"
           grep -E '^CONFIG_(KSU|KPM|KPROBES|KALLSYMS|HAVE_SYSCALL_TRACEPOINTS)' "$O/.config"
           echo "== config differences vs the ROM kernel"
