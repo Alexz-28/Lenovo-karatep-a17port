@@ -1,0 +1,167 @@
+name: Build karatep kernel with other KernelSU variants
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: 'Comma separated subset of: official,next,suki,resuki (empty = all)'
+        required: false
+        default: ''
+permissions:
+  contents: write
+concurrency:
+  group: ksu-variants
+  cancel-in-progress: true
+jobs:
+  build:
+    name: build ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: official
+            repo: https://github.com/tiann/KernelSU
+            cfg: 'CONFIG_KSU=y CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y'
+          - name: next
+            repo: https://github.com/KernelSU-Next/KernelSU-Next
+            cfg: 'CONFIG_KSU=y CONFIG_KSU_KPROBES_HOOK=y CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y'
+          - name: suki
+            repo: https://github.com/SukiSU-Ultra/SukiSU-Ultra
+            cfg: 'CONFIG_KSU=y CONFIG_KSU_KPROBES_HOOK=y CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y'
+          - name: resuki
+            repo: https://github.com/ReSukiSU/ReSukiSU
+            cfg: 'CONFIG_KSU=y CONFIG_KSU_KPROBES_HOOK=y CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y'
+    env:
+      KERNEL_REPO: https://github.com/mohamed4k-1/linux
+      KERNEL_REF: c177d1200b75bb8cebbfa7da4ab4477d3888e695
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      NAME: ${{ matrix.name }}
+      KSU_REPO: ${{ matrix.repo }}
+      KSU_CFG: ${{ matrix.cfg }}
+      WANT: ${{ inputs.variants }}
+    steps:
+      - name: Skip if not selected
+        id: sel
+        run: |
+          if [ -z "$WANT" ] || echo ",$WANT," | grep -q ",$NAME,"; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.sel.outputs.run == 'true'
+
+      - name: Install toolchain
+        if: steps.sel.outputs.run == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev libdw-dev dwarves rsync cpio zstd lz4 xz-utils device-tree-compiler ccache python3 wget lsb-release software-properties-common gnupg
+          # The ROM kernel was built with clang 22, rustc 1.93.1 and bindgen 0.72.0; use the same.
+          wget -q -O llvm.sh https://apt.llvm.org/llvm.sh
+          if sudo bash llvm.sh 22 all; then LLVMV=22; else echo "::warning::clang 22 not available, falling back to 21"; sudo bash llvm.sh 21 all; LLVMV=21; fi
+          echo "/usr/lib/llvm-$LLVMV/bin" >> "$GITHUB_PATH"
+          echo "LIBCLANG_PATH=/usr/lib/llvm-$LLVMV/lib" >> "$GITHUB_ENV"
+          rustup toolchain install 1.93.1 --profile minimal --component rust-src --component rustfmt
+          rustup default 1.93.1
+          cargo install --locked bindgen-cli --version "${BINDGEN_VERSION:-0.72.1}"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/cache@v4
+        if: steps.sel.outputs.run == 'true'
+        with:
+          path: .ccache
+          key: bakasu-ccache-${{ github.run_id }}-${{ matrix.name }}
+          restore-keys: bakasu-ccache-
+      - name: Get sources
+        if: steps.sel.outputs.run == 'true'
+        run: |
+          git init -q kernel
+          git -C kernel fetch --depth 1 "$KERNEL_REPO" "$KERNEL_REF"
+          git -C kernel checkout -q FETCH_HEAD
+          # full clone: the driver derives its version number from the commit count
+          git clone "$KSU_REPO" kernel/KernelSU
+          echo "kernel: $(git -C kernel log -1 --format='%h %s')"
+          echo "$NAME: $(git -C kernel/KernelSU log -1 --format='%h %ad %s' --date=short) ($(git -C kernel/KernelSU rev-list --count HEAD) commits)"
+          cd kernel
+          ls KernelSU KernelSU/kernel | head -40
+          ln -sfn ../KernelSU/kernel drivers/kernelsu
+          printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
+          sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+          echo "== Kconfig symbols of $NAME"
+          grep -nE '^(config|choice|menuconfig) |^\s+(default|depends on)' drivers/kernelsu/Kconfig | head -120
+
+      - name: Tolerate module checksum mismatches
+        if: steps.sel.outputs.run == 'true'
+        run: python3 -I bakasu/lenient_modversions.py kernel
+
+      - name: Configure
+        if: steps.sel.outputs.run == 'true'
+        run: |
+          set -e
+          export LOCALVERSION=
+          cp bakasu/inputs/boot.img work-rom.bin
+          O=$PWD/out; mkdir -p "$O"
+          python3 -I bakasu/bootimg.py ikconfig work-rom.bin rom.config
+          cp rom.config "$O/.config"
+          cat bakasu/common.config >> "$O/.config"
+          printf '%s\n' $KSU_CFG >> "$O/.config"
+          make -C kernel O="$O" ARCH=arm64 LLVM=1 olddefconfig
+          for o in CONFIG_KSU=y CONFIG_RUST=y CONFIG_MODVERSIONS=y CONFIG_DEBUG_INFO_BTF=y CONFIG_MODULE_ALLOW_BTF_MISMATCH=y CONFIG_SECURITY_SELINUX=y; do
+            grep -qx "$o" "$O/.config" || { echo "::error::missing $o in final config"; exit 1; }
+          done
+          echo "== KSU related options that ended up in the config"
+          grep -E '^CONFIG_(KSU|KPM|KPROBES|KALLSYMS|HAVE_SYSCALL_TRACEPOINTS)' "$O/.config"
+          echo "== config differences vs the ROM kernel"
+          diff <(grep -E '^(CONFIG_|# CONFIG_)' rom.config | sort) <(grep -E '^(CONFIG_|# CONFIG_)' "$O/.config" | sort) | grep -E '^[<>]' || true
+
+      - name: Build kernel
+        if: steps.sel.outputs.run == 'true'
+        run: |
+          export LOCALVERSION=
+          make -C kernel O=$PWD/out ARCH=arm64 LLVM=1 CC="ccache clang" -j"$(nproc)" Image.gz qcom/msm8937-lenovo-karatep.dtb
+          ccache -s | head -8
+
+      - name: Check and make boot images
+        if: steps.sel.outputs.run == 'true'
+        run: |
+          set -e
+          export LOCALVERSION=
+          REL=$(make -C kernel -s O=$PWD/out ARCH=arm64 LLVM=1 kernelrelease)
+          echo "release: $REL (the ROM's is $(python3 -I bakasu/bootimg.py info work-rom.bin | sed -n 's/^kernel release: //p'))"
+          N=$(llvm-nm out/vmlinux | grep -ci ksu); echo "ksu symbols in vmlinux: $N"
+          [ "$N" -gt 50 ] || { echo "::error::too few KernelSU symbols, the driver was not built in"; exit 1; }
+          mkdir -p dist
+          python3 -I bakasu/bootimg.py dtb work-rom.bin rom.dtb
+          cmp -s rom.dtb out/arch/arm64/boot/dts/qcom/msm8937-lenovo-karatep.dtb && echo "dtb identical to the ROM's: yes" || echo "::warning::dtb differs from the ROM's"
+          python3 -I bakasu/bootimg.py repack work-rom.bin out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dts/qcom/msm8937-lenovo-karatep.dtb dist/boot-$NAME.img
+          python3 -I bakasu/bootimg.py strip dist/boot-$NAME.img dist/boot-$NAME-plain-for-lk2nd-fastboot.img
+          [ "$(stat -c%s dist/boot-$NAME.img)" -le 67108864 ] || { echo "::error::larger than the 64 MiB partition"; exit 1; }
+          cmp <(python3 -I bakasu/bootimg.py info bakasu/inputs/boot.img | grep -v '^kernel') <(python3 -I bakasu/bootimg.py info dist/boot-$NAME.img | grep -v '^kernel') && echo "ramdisk size and cmdline unchanged"
+          cp out/.config dist/config-$NAME.txt
+          git -C kernel/KernelSU log -1 --format="$NAME $(git -C kernel/KernelSU remote get-url origin) %H" > dist/source-$NAME.txt
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        if: steps.sel.outputs.run == 'true'
+        with:
+          name: variant-${{ matrix.name }}
+          path: dist/
+          retention-days: 30
+
+  release:
+    needs: build
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: variant-*
+          merge-multiple: true
+          path: dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist || exit 0
+          [ -n "$(ls dist 2>/dev/null)" ] || { echo "nothing built"; exit 1; }
+          (cd dist && sha256sum boot-* > SHA256SUMS)
+          gh release create "ksu-variants-${{ github.run_number }}" dist/* --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "karatep KernelSU variants ${{ github.run_number }}" \
+            --notes "Plain images (…-plain-for-lk2nd-fastboot.img) are for lk2nd fastboot: fastboot boot first, flash only if it boots. Built only from compile success: whether root hooks work is untested on hardware."
