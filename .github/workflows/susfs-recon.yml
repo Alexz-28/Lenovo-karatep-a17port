@@ -1,0 +1,33 @@
+name: SUSFS recon
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  recon:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: List SUSFS branches, tags and patches
+        run: |
+          set -x
+          git clone --quiet https://gitlab.com/simonpunk/susfs4ksu.git s || exit 1
+          cd s
+          git branch -r | head -50
+          git tag | sort -V | tail -15
+          for b in $(git branch -r | grep -v HEAD | sed 's|origin/||'); do
+            echo "== $b: $(git log -1 --format='%h %ad %s' --date=short origin/$b | cut -c1-100)"
+            git ls-tree -r --name-only origin/$b | grep -E 'kernel_patches|susfs_def|\.patch$' | head -12
+          done
+          grep -rn -i 'SUSFS_VERSION' --include='*.h' . | head -5
+      - name: Try patches against the ROM kernel source (dry run)
+        run: |
+          git clone --quiet --depth 1 https://github.com/mohamed4k-1/linux kernel -b msm89x7/7.1.3 || exit 0
+          cd kernel; git fetch --quiet --depth 1 origin c177d1200b75bb8cebbfa7da4ab4477d3888e695 && git checkout -q FETCH_HEAD
+          cd ../s
+          for b in $(git branch -r | grep -v HEAD | sed 's|origin/||'); do
+            git checkout -q origin/$b 2>/dev/null || continue
+            for p in kernel_patches/50_add_susfs_in_kernel-*.patch; do
+              [ -f "$p" ] || continue
+              echo "== $b / $p"
+              (cd ../kernel && patch -p1 --dry-run < ../s/$p 2>&1 | grep -cE 'FAILED' | sed 's/^/failed hunks: /')
+            done
+          done
