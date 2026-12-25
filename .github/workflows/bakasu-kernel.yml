@@ -111,6 +111,7 @@ jobs:
           python3 -I bakasu/bootimg.py ikconfig work/rom.bin work/rom.config
           cp work/rom.config "$O/.config"
           cat bakasu/common.config >> "$O/.config"
+          echo '# CONFIG_KSU is not set' >> "$O/.config"
           make -C kernel O="$O" ARCH=arm64 LLVM=1 olddefconfig
           for o in CONFIG_RUST=y CONFIG_MODVERSIONS=y CONFIG_DEBUG_INFO_BTF=y CONFIG_MODULE_ALLOW_BTF_MISMATCH=y; do
             grep -qx "$o" "$O/.config" || { echo "::error::control config is missing $o"; exit 1; }
