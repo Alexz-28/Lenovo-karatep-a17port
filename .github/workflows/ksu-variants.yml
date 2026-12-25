@@ -166,6 +166,7 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: variant-*
@@ -177,7 +178,8 @@ jobs:
         run: |
           ls -la dist || exit 0
           [ -n "$(ls dist 2>/dev/null)" ] || { echo "nothing built"; exit 1; }
+          cp bakasu/flash-on-phone.sh dist/
           (cd dist && sha256sum boot-* > SHA256SUMS)
           gh release create "ksu-variants-${{ github.run_number }}" dist/* --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "karatep KernelSU variants ${{ github.run_number }}" \
-            --notes "Plain images (…-plain-for-lk2nd-fastboot.img) are for lk2nd fastboot: fastboot boot first, flash only if it boots. Built only from compile success: whether root hooks work is untested on hardware."
+            --notes "Flash from the phone itself (needs root): su -c 'sh flash-on-phone.sh /sdcard/Download/boot-NAME.img' (backs up first, verifies after). Plain images (…-plain-for-lk2nd-fastboot.img) are for lk2nd fastboot: fastboot boot first, flash only if it boots. Built only from compile success: whether root hooks work is untested on hardware."
