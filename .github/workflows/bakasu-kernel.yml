@@ -46,7 +46,7 @@ jobs:
           echo "LIBCLANG_PATH=/usr/lib/llvm-$LLVMV/lib" >> "$GITHUB_ENV"
           rustup toolchain install 1.93.1 --profile minimal --component rust-src --component rustfmt
           rustup default 1.93.1
-          cargo install --locked bindgen-cli --version 0.72.0
+          cargo install --locked bindgen-cli --version "${BINDGEN_VERSION:-0.72.1}"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - uses: actions/cache@v4
@@ -130,6 +130,18 @@ jobs:
           export LOCALVERSION=
           make -C kernel O=$PWD/out ARCH=arm64 LLVM=1 CC="ccache clang" -j"$(nproc)" Image.gz qcom/msm8937-lenovo-karatep.dtb
           ccache -s | head -8
+
+      - name: Debug bindgen (only on failure)
+        if: failure()
+        run: |
+          export LOCALVERSION=
+          touch kernel/rust/bindings/bindings_helper.h
+          make -C kernel O=$PWD/out ARCH=arm64 LLVM=1 V=1 rust/bindings/bindings_generated.rs 2>&1 | grep -E 'bindgen|warning|error' | cut -c1-1500 | head -20
+          F=out/rust/bindings/bindings_generated.rs
+          ls -la $F; grep -c 'pub struct' $F
+          grep -n -A6 'pub struct device {' $F | head -30
+          grep -n -B2 -A3 'pub struct blk_mq_tag_set' $F | head -20
+          bindgen --version; ls /usr/lib/llvm-*/lib/libclang*.so* | head
 
       - name: Check build
         run: |
