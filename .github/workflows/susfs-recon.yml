@@ -7,6 +7,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Dry-run the newest SUSFS patch against the ROM kernel
+        shell: bash {0}
         run: |
           git clone --quiet https://gitlab.com/simonpunk/susfs4ksu.git s
           git clone --quiet --depth 1 https://github.com/mohamed4k-1/linux kernel -b msm89x7/7.1.3
