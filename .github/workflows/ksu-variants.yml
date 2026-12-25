@@ -101,7 +101,7 @@ jobs:
         run: |
           set -e
           for p in kernel-patches/*.patch; do
-            echo "applying $p"; git -C kernel apply --index=false --whitespace=nowarn "$PWD/$p"
+            echo "applying $p"; git -C kernel apply --whitespace=nowarn "$PWD/$p"
           done
           git -C kernel diff --stat -- drivers/power kernel/sched | tail -5
 
