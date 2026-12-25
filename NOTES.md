@@ -45,3 +45,13 @@
   Run 51691528198: OK. Rust on, same release, same dtb, 461 ksu symbols. boot-bakasu.img sha256 7d77f884...
 - Remaining risk: module symbol versions (MODVERSIONS=y) built with clang 22.1.8 instead of the ROM's AOSP 22.0.2.
   If display or touch are missing after boot, check `dmesg | grep -i -E 'disagrees|version magic|Unknown symbol'`.
+
+## 2026-12-25 night: unattended session
+- GitHub refuses to start ANY job ("recent account payments have failed or your spending limit needs to be increased"). Fix: GitHub Settings -> Billing & plans. Nothing below has been built.
+- Last good build: run 51691528198 (artifact karatep-bakasu, 30 days). Not tested on a phone.
+- Why modules matter: display (DRM_MSM) and touch are modules on the ROM's /vendor (EROFS in the `preload` partition). Storage and filesystems are built in.
+  So if a CRC/BTF difference blocks module loading, the phone boots to a black screen. Fixes added (unbuilt):
+  bakasu/lenient_modversions.py (tolerate "disagrees about version of symbol"), CONFIG_MODULE_ALLOW_BTF_MISMATCH=y (bakasu/common.config).
+- Workflow now also builds a control image without root (boot-control-noroot.img) and publishes a release build-N.
+- Test order: control image first, then boot-bakasu.img. If the control image fails the problem is not BakaSU.
+- No Rust modules in the ROM config (Rust is built in), so rustc differences do not matter for module loading.

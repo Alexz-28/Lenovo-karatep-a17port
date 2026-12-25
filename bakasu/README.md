@@ -12,7 +12,8 @@ Actions -> "Build karatep mainline kernel with BakaSU" -> Run workflow.
   the config is read back out of that kernel (CONFIG_IKCONFIG), so the new kernel matches it and the ROM's modules still load.
   Alternative to a link: commit the file as `bakasu/inputs/boot.img`.
 
-Artifact `karatep-bakasu`:
+Artifact `karatep-bakasu` (also published as a pre-release named `build-N`):
+- `boot-control-noroot.img`: same kernel as your ROM, **no root**. Flash this first: if it fails, the problem is not BakaSU.
 - `boot-bakasu.img`: ROM boot.img with the kernel and dtb swapped (lk2nd and ramdisk byte-identical). For `fastboot flash boot`.
 - `boot-bakasu-plain-for-fastboot-boot.img`: the same without the lk2nd part in front. For a RAM test with `fastboot boot`.
 - `karatep-bakasu-flash.zip`: recovery zip that writes that image to `boot`

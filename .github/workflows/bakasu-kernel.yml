@@ -10,6 +10,10 @@ on:
         description: 'Commit or branch of mohamed4k-1/linux. Default = the commit your ROM kernel was built from (its dtb is byte-identical).'
         required: false
         default: 'c177d1200b75bb8cebbfa7da4ab4477d3888e695'
+      lenient_modules:
+        description: 'true = tolerate module symbol checksum mismatches (the ROM modules were built by another compiler build)'
+        required: false
+        default: 'true'
       bakasu_ref:
         description: 'BakaSU commit or tag (pinned for reproducible builds)'
         required: false
@@ -17,7 +21,7 @@ on:
   push:
     paths: ['bakasu/**', '.github/workflows/bakasu-kernel.yml']
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: bakasu-kernel
   cancel-in-progress: true
@@ -31,6 +35,7 @@ jobs:
       KERNEL_REF: ${{ inputs.kernel_ref || 'c177d1200b75bb8cebbfa7da4ab4477d3888e695' }}
       BAKASU_REF: ${{ inputs.bakasu_ref || '4ccbfff022d30158990098e915066f10dc273534' }}
       ROM_URL: ${{ inputs.rom_url }}
+      LENIENT: ${{ inputs.lenient_modules || 'true' }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
     steps:
       - uses: actions/checkout@v4
@@ -76,6 +81,10 @@ jobs:
           printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
           sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
 
+      - name: Tolerate module checksum mismatches
+        if: env.LENIENT == 'true'
+        run: python3 -I bakasu/lenient_modversions.py kernel
+
       - name: Get the ROM boot image
         id: rom
         run: |
@@ -93,6 +102,24 @@ jobs:
             echo "have=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Control build (same kernel, no root)
+        if: steps.rom.outputs.have == 'true'
+        run: |
+          set -e
+          export LOCALVERSION=
+          O=$PWD/out-control; mkdir -p "$O" dist
+          python3 -I bakasu/bootimg.py ikconfig work/rom.bin work/rom.config
+          cp work/rom.config "$O/.config"
+          cat bakasu/common.config >> "$O/.config"
+          make -C kernel O="$O" ARCH=arm64 LLVM=1 olddefconfig
+          for o in CONFIG_RUST=y CONFIG_MODVERSIONS=y CONFIG_DEBUG_INFO_BTF=y CONFIG_MODULE_ALLOW_BTF_MISMATCH=y; do
+            grep -qx "$o" "$O/.config" || { echo "::error::control config is missing $o"; exit 1; }
+          done
+          if grep -qx 'CONFIG_KSU=y' "$O/.config"; then echo "::error::control build must not contain KSU"; exit 1; fi
+          make -C kernel O="$O" ARCH=arm64 LLVM=1 CC="ccache clang" -j"$(nproc)" Image.gz qcom/msm8937-lenovo-karatep.dtb
+          cp "$O/arch/arm64/boot/Image.gz" dist/Image-control.gz
+          ls -la dist/Image-control.gz
+
       - name: Configure
         run: |
           set -e
@@ -101,7 +128,7 @@ jobs:
           if [ "${{ steps.rom.outputs.have }}" = "true" ]; then
             python3 -I bakasu/bootimg.py ikconfig work/rom.bin work/rom.config
             cp work/rom.config "$O/.config"
-            cat bakasu/bakasu.config >> "$O/.config"   # later lines win
+            cat bakasu/common.config bakasu/bakasu.config >> "$O/.config"   # later lines win
           else
             git clone --depth 1 -b lineage-24.0 https://github.com/me-cafebabe-aosp-mainline/android_kernel_mainline_configs cfg
             git clone --depth 1 -b main https://android.googlesource.com/kernel/configs aosp-configs
@@ -113,10 +140,10 @@ jobs:
               $F/android-base-conditional/CONFIG_ARM64-y.config $F/common.config \
               $F/y/compressed-firmware.config $F/y/fbcon.config \
               $F/n/disable-clang-hardening-features.config $F/n/faster-build-time.config \
-              device/configs/kernel/fixup.config bakasu/bakasu.config
+              device/configs/kernel/fixup.config bakasu/common.config bakasu/bakasu.config
           fi
           make -C kernel O="$O" ARCH=arm64 LLVM=1 olddefconfig
-          for o in CONFIG_KSU=y CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_KALLSYMS_ALL=y CONFIG_SECURITY_SELINUX=y CONFIG_MODULES=y CONFIG_RUST=y CONFIG_MODVERSIONS=y CONFIG_DEBUG_INFO_BTF=y; do
+          for o in CONFIG_KSU=y CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_KALLSYMS_ALL=y CONFIG_SECURITY_SELINUX=y CONFIG_MODULES=y CONFIG_MODULE_ALLOW_BTF_MISMATCH=y CONFIG_RUST=y CONFIG_MODVERSIONS=y CONFIG_DEBUG_INFO_BTF=y; do
             grep -qx "$o" "$O/.config" || { echo "::error::missing $o in final config"; exit 1; }
           done
           if [ -f work/rom.config ]; then
@@ -150,7 +177,7 @@ jobs:
           REL=$(make -C kernel -s O=$PWD/out ARCH=arm64 LLVM=1 kernelrelease)
           echo "release: $REL"
           echo "BakaSU symbols in vmlinux: $(llvm-nm out/vmlinux | grep -ci ksu)"
-          mkdir dist
+          mkdir -p dist
           cp out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dts/qcom/msm8937-lenovo-karatep.dtb out/.config dist/
           echo "$REL" > dist/kernelrelease.txt
           if [ -f work/rom.bin ]; then
@@ -166,6 +193,9 @@ jobs:
         if: steps.rom.outputs.have == 'true'
         run: |
           set -e
+          python3 -I bakasu/bootimg.py repack work/rom.bin dist/Image-control.gz dist/msm8937-lenovo-karatep.dtb dist/boot-control-noroot.img
+          python3 -I bakasu/bootimg.py strip dist/boot-control-noroot.img dist/boot-control-noroot-plain-for-fastboot-boot.img
+          [ "$(stat -c%s dist/boot-control-noroot.img)" -le 67108864 ] || { echo "::error::control boot.img larger than the 64 MiB partition"; exit 1; }
           python3 -I bakasu/bootimg.py repack work/rom.bin dist/Image.gz dist/msm8937-lenovo-karatep.dtb dist/boot-bakasu.img
           python3 -I bakasu/bootimg.py info dist/boot-bakasu.img
           python3 -I bakasu/bootimg.py strip dist/boot-bakasu.img dist/boot-bakasu-plain-for-fastboot-boot.img
@@ -193,3 +223,14 @@ jobs:
           path: dist/
           include-hidden-files: true
           retention-days: 30
+
+      - name: Publish as a release (easier to download than an artifact)
+        if: steps.rom.outputs.have == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" dist/* --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "karatep mainline build ${{ github.run_number }}" \
+            --notes "Test the control image first (boot-control-noroot.img: same kernel as your ROM, no root). If it boots, flash boot-bakasu.img. stock-boot.img restores your original. Untested on hardware."
+
