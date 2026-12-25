@@ -13,7 +13,8 @@ Actions -> "Build karatep mainline kernel with BakaSU" -> Run workflow.
   Alternative to a link: commit the file as `bakasu/inputs/boot.img`.
 
 Artifact `karatep-bakasu`:
-- `boot-bakasu.img`: ROM boot.img with the kernel and dtb swapped (lk2nd and ramdisk byte-identical)
+- `boot-bakasu.img`: ROM boot.img with the kernel and dtb swapped (lk2nd and ramdisk byte-identical). For `fastboot flash boot`.
+- `boot-bakasu-plain-for-fastboot-boot.img`: the same without the lk2nd part in front. For a RAM test with `fastboot boot`.
 - `karatep-bakasu-flash.zip`: recovery zip that writes that image to `boot`
 - `stock-boot.img`: your original, for going back
 - `Image.gz`, `*.dtb`, `.config`, `SHA256SUMS`
@@ -24,7 +25,7 @@ read the lk2nd part as the boot image and replace lk2nd's code with the Linux ke
 `bootimg.py` finds the real image after lk2nd and replaces only its kernel and dtb.
 
 ## Using it
-1. `fastboot boot boot-bakasu.img` first, to test it from RAM (if your lk2nd allows it).
+1. `fastboot boot boot-bakasu-plain-for-fastboot-boot.img` first, to test it from RAM (if your lk2nd allows it).
 2. Install the BakaSU manager app (or the official KernelSU manager; BakaSU supports both).
 3. Go back: `fastboot flash boot stock-boot.img`.
 

@@ -168,6 +168,7 @@ jobs:
           set -e
           python3 -I bakasu/bootimg.py repack work/rom.bin dist/Image.gz dist/msm8937-lenovo-karatep.dtb dist/boot-bakasu.img
           python3 -I bakasu/bootimg.py info dist/boot-bakasu.img
+          python3 -I bakasu/bootimg.py strip dist/boot-bakasu.img dist/boot-bakasu-plain-for-fastboot-boot.img
           [ "$(stat -c%s dist/boot-bakasu.img)" -le 67108864 ] || { echo "::error::boot.img larger than the 64 MiB partition"; exit 1; }
           python3 -I - <<'EOF'
           import io, zipfile

@@ -40,3 +40,8 @@
 - Next: run the workflow with `rom_url` set to the working Android 17 boot.img (or its zip). That reads the config from the ROM kernel
   and produces boot-bakasu.img + flash zip. Check the "config differences" and "kernel release" lines in the log first.
 - Not tested on the phone.
+- 2026-12-25: first ROM-config build had silently lost CONFIG_RUST (no bindgen on the runner) and used a newer kernel commit than the ROM.
+  Fixed: ROM kernel = commit c177d1200 (its dtb is byte-identical), clang 22.1.8, rustc 1.93.1, bindgen 0.72.1 (0.72.0 left struct fields out with libclang 22).
+  Run 51691528198: OK. Rust on, same release, same dtb, 461 ksu symbols. boot-bakasu.img sha256 7d77f884...
+- Remaining risk: module symbol versions (MODVERSIONS=y) built with clang 22.1.8 instead of the ROM's AOSP 22.0.2.
+  If display or touch are missing after boot, check `dmesg | grep -i -E 'disagrees|version magic|Unknown symbol'`.

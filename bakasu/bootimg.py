@@ -4,6 +4,7 @@
   bootimg.py info    boot.img
   bootimg.py ikconfig boot.img out.config    # kernel config embedded in the kernel (CONFIG_IKCONFIG)
   bootimg.py dtb     boot.img out.dtb        # the dtb inside the image
+  bootimg.py strip   boot.img out.img        # the real boot image without the lk2nd part in front (for `fastboot boot`)
   bootimg.py repack  boot.img Image.gz karatep.dtb out.img
 
 The input may be a ROM zip containing boot.img. Everything in front of the real
@@ -106,6 +107,13 @@ def cmd_dtb(path, out):
     print('wrote', out)
 
 
+def cmd_strip(path, out):
+    data = load(path)
+    h = find_bootimg(data)
+    open(out, 'wb').write(data[h['off']:])
+    print(f"wrote {out}: dropped {h['off']} bytes of lk2nd")
+
+
 def cmd_repack(path, kernel_path, dtb_path, out):
     data = load(path)
     h = find_bootimg(data)
@@ -131,7 +139,7 @@ def cmd_repack(path, kernel_path, dtb_path, out):
 
 
 if __name__ == '__main__':
-    cmds = {'info': (cmd_info, 1), 'ikconfig': (cmd_ikconfig, 2), 'dtb': (cmd_dtb, 2), 'repack': (cmd_repack, 4)}
+    cmds = {'info': (cmd_info, 1), 'ikconfig': (cmd_ikconfig, 2), 'dtb': (cmd_dtb, 2), 'strip': (cmd_strip, 2), 'repack': (cmd_repack, 4)}
     if len(sys.argv) < 2 or sys.argv[1] not in cmds or len(sys.argv) != cmds[sys.argv[1]][1] + 2:
         sys.exit(__doc__)
     cmds[sys.argv[1]][0](*sys.argv[2:])
