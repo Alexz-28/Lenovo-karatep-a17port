@@ -44,7 +44,7 @@ jobs:
           if sudo bash llvm.sh 22 all; then LLVMV=22; else echo "::warning::clang 22 not available, falling back to 21"; sudo bash llvm.sh 21 all; LLVMV=21; fi
           echo "/usr/lib/llvm-$LLVMV/bin" >> "$GITHUB_PATH"
           echo "LIBCLANG_PATH=/usr/lib/llvm-$LLVMV/lib" >> "$GITHUB_ENV"
-          rustup toolchain install 1.93.1 --profile minimal --component rust-src
+          rustup toolchain install 1.93.1 --profile minimal --component rust-src --component rustfmt
           rustup default 1.93.1
           cargo install --locked bindgen-cli --version 0.72.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
