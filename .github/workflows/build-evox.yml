@@ -319,7 +319,7 @@ jobs:
           bash "${{ github.workspace }}/evox/scripts/prune_tree.sh" /home/runner/evox
           python3 "${{ github.workspace }}/evox/scripts/apply_patches.py" /home/runner/evox
 
-      - name: Configure split swapfiles for Soong (4G base + 30G temporary)
+      - name: Configure split swapfiles for Soong (4G base + 38G temporary)
         run: |
           if grep -qw '/dev/zram0' /proc/swaps 2>/dev/null; then
             BASE_SWAP_GB=4
@@ -341,7 +341,7 @@ jobs:
             sudo swapon -p "$prio" "$path"
           }
           create_swapfile /swapfile "${BASE_SWAP_GB}" 10
-          create_swapfile /swapfile_soong 30 5
+          create_swapfile /swapfile_soong 38 5
           free -h
           swapon --show
           df -h /
