@@ -1,12 +1,3 @@
-   cgroup mem 10150MB swap 3247MB events: low 0 high 0 max 166697 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 52 
-   top: ninja=5110MB rustc=180MB Runner.Worker=157MB soong_ui=139MB provjobd3934384=114MB 
-== 16:38:49Z mem used 8805/15701 MB avail 6896 swap 3298/8191 MB load 6.29 5.56 4.96 disk 34G
-   cgroup mem 11305MB swap 3245MB events: low 0 high 0 max 166697 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 52 
-   top: ninja=5113MB java=857MB Runner.Worker=157MB soong_ui=142MB provjobd3934384=118MB 
-== 16:39:50Z mem used 9616/15701 MB avail 6084 swap 3296/8191 MB load 5.68 5.53 5.00 disk 34G
-   cgroup mem 12012MB swap 3244MB events: low 0 high 0 max 166697 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 52 
-   top: ninja=5114MB javac=905MB java=819MB Runner.Worker=158MB soong_ui=144MB 
-== 16:40:50Z mem used 8090/15701 MB avail 7610 swap 3294/8191 MB load 6.12 5.74 5.11 disk 34G
    cgroup mem 10674MB swap 3242MB events: low 0 high 0 max 166697 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 52 
    top: ninja=5117MB Runner.Worker=158MB soong_ui=154MB provjobd3934384=100MB aprotoc=78MB 
 == 16:41:50Z mem used 8624/15701 MB avail 7076 swap 3293/8191 MB load 5.55 5.70 5.13 disk 34G
@@ -498,3 +489,12 @@
 == 19:25:16Z mem used 7963/15701 MB avail 7737 swap 7666/8191 MB load 8.98 8.01 7.15 disk 27G
    cgroup mem 10856MB swap 7620MB events: low 0 high 0 max 175734 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 52 
    top: java=3499MB ninja=1132MB soong_ui=328MB Runner.Worker=166MB provjobd3934384=130MB 
+== 19:26:17Z mem used 8102/15701 MB avail 7598 swap 7664/8191 MB load 9.33 8.35 7.33 disk 27G
+   cgroup mem 10710MB swap 7618MB events: low 0 high 0 max 175734 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 52 
+   top: java=3502MB ninja=1134MB soong_ui=328MB clang++-real=179MB Runner.Worker=166MB 
+== 19:27:17Z mem used 7806/15701 MB avail 7895 swap 7663/8191 MB load 7.38 7.96 7.26 disk 27G
+   cgroup mem 10633MB swap 7617MB events: low 0 high 0 max 175734 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 52 
+   top: java=3502MB ninja=1136MB soong_ui=328MB Runner.Worker=166MB provjobd3934384=107MB 
+== 19:28:17Z mem used 8041/15701 MB avail 7659 swap 7660/8191 MB load 6.59 7.63 7.19 disk 27G
+   cgroup mem 10915MB swap 7614MB events: low 0 high 0 max 175734 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 52 
+   top: java=3502MB ninja=1138MB soong_ui=328MB clang++-real=294MB Runner.Worker=166MB 
