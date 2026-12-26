@@ -404,11 +404,20 @@ jobs:
             fi
           done
           for f in /home/runner/evox/release_out/*.img; do
-            if [ -f "$f" ] && [ "$(stat -c%s "$f")" -gt 2000000000 ]; then
-              echo "Compressing $(basename "$f") (>2GB) for GitHub Release asset limit..."
+            if [ -f "$f" ] && [ "$(stat -c%s "$f")" -gt 1900000000 ]; then
+              echo "Compressing $(basename "$f") (>1.9GB)..."
               gzip -1 "$f"
             fi
           done
+          # GitHub release assets are limited to 2 GiB: split anything bigger into numbered parts
+          for f in /home/runner/evox/release_out/*; do
+            if [ -f "$f" ] && [ "$(stat -c%s "$f")" -gt 1900000000 ]; then
+              echo "Splitting $(basename "$f") into 1900 MB parts (join with: cat NAME.part* > NAME)"
+              split -b 1900M -d -a 2 "$f" "$f.part"
+              rm -f "$f"
+            fi
+          done
+          (cd /home/runner/evox/release_out && sha256sum * > SHA256SUMS.txt)
           TAG_TARGET="$(printf '%s' "$RAW_TARGET" | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//;s/-$//')"
           echo "tag_target=${TAG_TARGET:-custom}" >> "$GITHUB_OUTPUT"
           if [ -n "$(ls -A /home/runner/evox/release_out 2>/dev/null)" ]; then
@@ -418,6 +427,15 @@ jobs:
             echo "has_files=false" >> "$GITHUB_OUTPUT"
             echo "No release images/zips produced."
           fi
+
+      - name: Keep a copy as workflow artifact (in case the release upload fails)
+        if: ${{ always() && steps.artifacts.outputs.has_files == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rom-${{ github.event.inputs.build_target }}-${{ github.run_id }}
+          path: /home/runner/evox/release_out/
+          compression-level: 0
+          retention-days: 7
 
       - name: Publish GitHub Release
         if: success() && steps.artifacts.outputs.has_files == 'true'
