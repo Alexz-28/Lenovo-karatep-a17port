@@ -25,6 +25,7 @@ jobs:
           import xml.etree.ElementTree as ET, subprocess, json, re
           r=ET.parse('/tmp/m.xml').getroot()
           remotes={x.get('name'):x.get('fetch') for x in r.findall('remote')}
+          rrev={x.get('name'):x.get('revision') for x in r.findall('remote')}
           d=r.find('default')
           out=[]
           for p in r.findall('project'):
@@ -32,7 +33,7 @@ jobs:
               if path in ('frameworks/base','packages/apps/Settings'):
                   rem=p.get('remote') or d.get('remote')
                   url=remotes[rem].rstrip('/')+'/'+p.get('name')
-                  rev=(p.get('revision') or d.get('revision')).replace('refs/heads/','')
+                  rev=(p.get('revision') or rrev.get(rem) or d.get('revision')).replace('refs/heads/','')
                   m=re.search(r'github.com/([^/]+/[^/.]+)',url)
                   print(path,p.get('name'),url,rev)
                   sha=subprocess.check_output(['gh','api',f'repos/{m.group(1)}/commits?sha={rev}&per_page=30','--jq','.[20].sha']).decode().strip()
