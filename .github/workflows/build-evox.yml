@@ -2,7 +2,7 @@ name: Build Evolution X (karatep_mainline)
 
 permissions:
   contents: write
-  actions: read
+  actions: write
 
 on:
   workflow_dispatch:
@@ -55,6 +55,10 @@ on:
           - "auto"
           - "false"
           - "true"
+      chain_remaining:
+        description: "If this run does not finish the build (timeout/crash), start this many follow-up runs on its own (ccache carries the progress over)"
+        required: false
+        default: "0"
 
 jobs:
   build:
@@ -319,7 +323,7 @@ jobs:
           bash "${{ github.workspace }}/evox/scripts/prune_tree.sh" /home/runner/evox
           python3 "${{ github.workspace }}/evox/scripts/apply_patches.py" /home/runner/evox
 
-      - name: Configure split swapfiles for Soong (4G base + 38G temporary)
+      - name: Configure split swapfiles for Soong (4G base + 30G temporary)
         run: |
           if grep -qw '/dev/zram0' /proc/swaps 2>/dev/null; then
             BASE_SWAP_GB=4
@@ -341,7 +345,7 @@ jobs:
             sudo swapon -p "$prio" "$path"
           }
           create_swapfile /swapfile "${BASE_SWAP_GB}" 10
-          create_swapfile /swapfile_soong 38 5
+          create_swapfile /swapfile_soong 30 5
           free -h
           swapon --show
           df -h /
@@ -404,7 +408,8 @@ jobs:
           key: ${{ steps.plankey.outputs.key }}
 
       - name: Build Evolution X (${{ github.event.inputs.build_target }})
-        timeout-minutes: 285
+        id: build
+        timeout-minutes: 215
         env:
           DEVICE_CODENAME: ${{ github.event.inputs.device || 'karatep_mainline' }}
           PRECHECK_TARGETS: ${{ github.event.inputs.precheck_targets }}
@@ -414,6 +419,7 @@ jobs:
           USE_CCACHE: ${{ github.event.inputs.use_ccache || 'auto' }}
           BUILD_USERNAME: ${{ github.actor }}
           DIAG_TOKEN: ${{ github.token }}
+          CCACHE_MAXSIZE: ${{ github.event.inputs.use_ccache == 'true' && '6G' || '3G' }}
         run: |
           bash "${{ github.workspace }}/evox/scripts/build.sh" /home/runner/evox
 
@@ -423,6 +429,22 @@ jobs:
         with:
           path: /home/runner/.ccache
           key: ccache-evox-${{ github.event.inputs.device || 'karatep_mainline' }}-${{ github.run_id }}
+
+      - name: Start the next run in the chain
+        if: ${{ !cancelled() && steps.build.outcome != 'success' && (github.event.inputs.chain_remaining || '0') != '0' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(( ${{ github.event.inputs.chain_remaining || 0 }} - 1 ))
+          echo "this run did not finish the build; starting follow-up run with chain_remaining=$N"
+          gh workflow run build-evox.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" \
+            -f evox_branch="${{ github.event.inputs.evox_branch }}" \
+            -f device="${{ github.event.inputs.device || 'karatep_mainline' }}" \
+            -f build_target="${{ github.event.inputs.build_target }}" \
+            -f build_type="${{ github.event.inputs.build_type }}" \
+            -f with_dexpreopt="${{ github.event.inputs.with_dexpreopt }}" \
+            -f use_ccache="${{ github.event.inputs.use_ccache }}" \
+            -f chain_remaining="$N"
 
       - name: Upload error.log on failure
         if: failure()
