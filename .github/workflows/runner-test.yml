@@ -19,13 +19,13 @@ jobs:
           echo 2G | sudo tee /sys/fs/cgroup/buildcap/memory.max
           echo 8G | sudo tee /sys/fs/cgroup/buildcap/memory.swap.max
           sudo fallocate -l 6G /swapt && sudo chmod 600 /swapt && sudo mkswap /swapt && sudo swapon /swapt; swapon --show
-          ( echo $BASHPID | sudo tee /sys/fs/cgroup/buildcap/cgroup.procs; cat /proc/self/cgroup
+          ( P=$BASHPID; echo $P | sudo tee /sys/fs/cgroup/buildcap/cgroup.procs; cat /proc/self/cgroup
             python3 -c "
           b=bytearray(); import time
           for i in range(40):
               b.extend(b'x'*(100*1024*1024)+bytes(range(256))*0)  # 100MB steps, touched
               b[-1]=1
-          print('allocated', len(b)//1048576, 'MB'); time.sleep(2)"
+          print('allocated', len(b)//1048576, 'MB'); time.sleep(2); print(open(\"/sys/fs/cgroup/buildcap/memory.swap.current\").read().strip(), open(\"/sys/fs/cgroup/buildcap/memory.current\").read().strip())"
             echo "python exit $?" )
           echo "--- cgroup stats"; cat /sys/fs/cgroup/buildcap/memory.current /sys/fs/cgroup/buildcap/memory.swap.current; grep -E 'oom|max' /sys/fs/cgroup/buildcap/memory.events
           free -m
