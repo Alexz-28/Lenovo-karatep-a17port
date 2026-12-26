@@ -85,6 +85,56 @@ export GOMAXPROCS="${GOMAXPROCS:-2}"
 echo "==> Building with -j${JOBS} (nproc=${NPROC}), SOONG_NINJA=${SOONG_NINJA}, NINJA_HIGHMEM_NUM_JOBS=${NINJA_HIGHMEM_NUM_JOBS}, _JAVA_OPTIONS=${_JAVA_OPTIONS}, GOGC=${GOGC}, GOMEMLIMIT=${GOMEMLIMIT}, GOMAXPROCS=${GOMAXPROCS}"
 free -h || true
 
+
+# --- keep the runner alive: cap the build's RAM with a cgroup so heavy swapping inside the build cannot starve
+# --- the runner agent (the hosted runner "lost communication" and died on earlier system image builds).
+setup_memory_cap() {
+    local cg=/sys/fs/cgroup/evoxbuild total_kb cap_kb
+    [[ -f /sys/fs/cgroup/cgroup.controllers ]] || { echo "==> cgroup v2 not available, no memory cap"; return 0; }
+    total_kb=$(awk '/MemTotal/{print $2}' /proc/meminfo)
+    cap_kb=$(( total_kb - ${RUNNER_RESERVE_MB:-3584} * 1024 ))
+    (( cap_kb < 8*1024*1024 )) && cap_kb=$(( 8*1024*1024 ))
+    sudo mkdir -p "$cg" || return 0
+    echo +memory | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null 2>&1 || true
+    echo "${cap_kb}K" | sudo tee "$cg/memory.max" >/dev/null 2>&1 || { echo "==> could not set memory.max"; return 0; }
+    local me=$BASHPID
+    echo "$me" | sudo tee "$cg/cgroup.procs" >/dev/null 2>&1 || { echo "==> could not join cgroup"; return 0; }
+    echo "==> Build memory capped at $((cap_kb/1024)) MiB (rest is left to the runner); cgroup: $(cat /proc/self/cgroup)"
+}
+setup_memory_cap || true
+
+# --- live diagnostics: push a small status file to branch diag-<run id>-<target> every 3 minutes, so a dead runner
+# --- still leaves a trace of memory, swap, disk and OOM kills.
+start_diag() {
+    [[ -n "${DIAG_TOKEN:-}" && -n "${GITHUB_REPOSITORY:-}" ]] || return 0
+    local d=/tmp/diag br="diag-${GITHUB_RUN_ID:-0}-${BUILD_TARGET}"
+    rm -rf "$d"; mkdir -p "$d"
+    (
+        set +e +x
+        cd "$d"
+        git init -q . && git config user.name diag && git config user.email diag@example.invalid
+        n=0
+        while true; do
+            {
+                echo "== $(date -u +%H:%M:%SZ) $(free -m | awk '/Mem:/{printf "mem used %s/%s MB avail %s ",$3,$2,$7} /Swap:/{printf "swap %s/%s MB",$3,$2}') load $(cut -d' ' -f1-3 /proc/loadavg) disk $(df -BG --output=avail /home/runner | tail -1 | tr -d ' ')"
+                echo "   cgroup mem $(( $(cat /sys/fs/cgroup/evoxbuild/memory.current 2>/dev/null || echo 0)/1048576 ))MB swap $(( $(cat /sys/fs/cgroup/evoxbuild/memory.swap.current 2>/dev/null || echo 0)/1048576 ))MB events: $(tr '\n' ' ' < /sys/fs/cgroup/evoxbuild/memory.events 2>/dev/null)"
+                echo "   top: $(ps -eo rss,comm --sort=-rss 2>/dev/null | awk 'NR>1&&NR<=6{printf "%s=%dMB ",$2,$1/1024}')"
+                sudo dmesg 2>/dev/null | grep -iE 'out of memory|oom-kill|killed process' | tail -2
+            } >> status.txt
+            tail -n 500 status.txt > status.tmp && mv status.tmp status.txt
+            n=$((n+1))
+            if (( n % 3 == 0 )); then
+                git add -A >/dev/null 2>&1; git commit -q -m "diag $n" >/dev/null 2>&1
+                timeout 40 git push -q -f "https://x-access-token:${DIAG_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${br}" >/dev/null 2>&1
+            fi
+            sleep 60
+        done
+    ) &
+    DIAG_PID=$!
+    echo "==> diagnostics are pushed to branch ${br}"
+}
+start_diag || true
+
 set +u
 source build/envsetup.sh
 source vendor/lineage/vars/aosp_target_release
@@ -154,7 +204,14 @@ if [[ -n "$PRECHECK_TARGETS" ]]; then
 fi
 
 echo "==> Building target: ${BUILD_TARGET} with -j${JOBS}"
-run_mka ${BUILD_TARGET}
+attempt=1; max_attempts=3
+until run_mka ${BUILD_TARGET}; do
+    rc=$?
+    if (( attempt >= max_attempts )); then echo "==> giving up after ${attempt} attempts"; exit "$rc"; fi
+    attempt=$((attempt+1)); (( JOBS > 1 )) && JOBS=$((JOBS-1))
+    echo "==> build stopped (exit ${rc}); resuming where ninja left off, attempt ${attempt}/${max_attempts} with -j${JOBS}"
+    free -h || true; sleep 20
+done
 
 if [[ " ${BUILD_TARGET} " == *" vendorimage"* ]]; then
     echo "==> Verifying vendor VINTF manifest via checkvintf..."

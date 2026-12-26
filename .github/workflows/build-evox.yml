@@ -371,6 +371,7 @@ jobs:
           WITH_DEXPREOPT_FLAG: ${{ github.event.inputs.with_dexpreopt }}
           USE_CCACHE: ${{ github.event.inputs.use_ccache || 'auto' }}
           BUILD_USERNAME: ${{ github.actor }}
+          DIAG_TOKEN: ${{ github.token }}
         run: |
           bash "${{ github.workspace }}/evox/scripts/build.sh" /home/runner/evox
 
