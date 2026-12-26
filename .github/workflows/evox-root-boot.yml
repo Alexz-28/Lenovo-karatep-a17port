@@ -1,0 +1,159 @@
+name: Root the Evolution X boot image (BakaSU)
+on:
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: 'Release of this repo that holds the Evolution X boot.img to root'
+        required: false
+        default: 'karatep_mainline-bootimage-51879721649'
+      kernel_ref:
+        description: 'Commit of mohamed4k-1/linux. Empty = newest commit of msm89x7/7.1.3 from before that ROM build started (auto-checked against the ROM dtb)'
+        required: false
+        default: ''
+      tweaks:
+        description: 'true = also apply the charge toggle, schedutil and zram tweaks (not yet tested on the phone)'
+        required: false
+        default: 'false'
+      bakasu_ref:
+        description: 'BakaSU commit (the one that already booted on your phone)'
+        required: false
+        default: '4ccbfff022d30158990098e915066f10dc273534'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      KERNEL_REPO: https://github.com/mohamed4k-1/linux
+      SRC_TAG: ${{ inputs.source_tag || 'karatep_mainline-bootimage-51879721649' }}
+      KERNEL_REF_IN: ${{ inputs.kernel_ref }}
+      BAKASU_REF: ${{ inputs.bakasu_ref || '4ccbfff022d30158990098e915066f10dc273534' }}
+      TWEAKS: ${{ inputs.tweaks || 'false' }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the Evolution X boot.img from the release
+        run: |
+          mkdir -p work dist
+          gh release download "$SRC_TAG" --repo "$GITHUB_REPOSITORY" --pattern boot.img --dir work
+          mv work/boot.img work/rom.bin
+          python3 -I bakasu/bootimg.py info work/rom.bin | tee work/rom-info.txt
+          sha256sum work/rom.bin
+          cp work/rom.bin dist/evox-original-boot.img
+          # run id is the last part of the tag; its start time tells which kernel commit the ROM build cloned
+          RUNID="${SRC_TAG##*-}"
+          STARTED=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUNID" --jq .run_started_at || true)
+          echo "ROM build run $RUNID started: $STARTED"
+          echo "ROM_RUN_STARTED=$STARTED" >> "$GITHUB_ENV"
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev libdw-dev dwarves rsync cpio zstd lz4 xz-utils device-tree-compiler ccache python3 wget lsb-release software-properties-common gnupg
+          wget -q -O llvm.sh https://apt.llvm.org/llvm.sh
+          if sudo bash llvm.sh 22 all; then LLVMV=22; else echo "::warning::clang 22 not available, falling back to 21"; sudo bash llvm.sh 21 all; LLVMV=21; fi
+          echo "/usr/lib/llvm-$LLVMV/bin" >> "$GITHUB_PATH"
+          echo "LIBCLANG_PATH=/usr/lib/llvm-$LLVMV/lib" >> "$GITHUB_ENV"
+          rustup toolchain install 1.93.1 --profile minimal --component rust-src --component rustfmt
+          rustup default 1.93.1
+          cargo install --locked bindgen-cli --version 0.72.1
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: bakasu-ccache-evox-${{ github.run_id }}
+          restore-keys: bakasu-ccache-
+
+      - name: Get sources
+        run: |
+          git init -q kernel
+          git -C kernel remote add origin "$KERNEL_REPO"
+          if [ -n "$KERNEL_REF_IN" ]; then
+            REF="$KERNEL_REF_IN"
+            git -C kernel fetch -q --depth 1 origin "$REF"
+            git -C kernel checkout -q FETCH_HEAD
+          else
+            # the ROM build cloned the branch head some minutes after its run started
+            LIMIT=$(date -u -d "$ROM_RUN_STARTED + 40 minutes" +%Y-%m-%dT%H:%M:%SZ)
+            echo "taking the newest msm89x7/7.1.3 commit before $LIMIT"
+            git -C kernel fetch -q --shallow-since="$(date -u -d "$ROM_RUN_STARTED - 14 days" +%Y-%m-%d)" origin msm89x7/7.1.3
+            REF=$(git -C kernel rev-list -1 --before="$LIMIT" FETCH_HEAD)
+            git -C kernel checkout -q "$REF"
+          fi
+          echo "kernel: $(git -C kernel log -1 --format='%h %cd %s' --date=iso)"
+          git -C kernel log -5 --format='  %h %cd %s' --date=iso FETCH_HEAD || true
+          git clone -q https://github.com/Baka-SU/BakaSU kernel/KernelSU
+          git -C kernel/KernelSU checkout -q "$BAKASU_REF"
+          echo "bakasu: $(git -C kernel/KernelSU log -1 --format='%h %s')"
+          cd kernel
+          ln -sfn ../KernelSU/kernel drivers/kernelsu
+          printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
+          sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+
+      - name: Tolerate module checksum mismatches
+        run: python3 -I bakasu/lenient_modversions.py kernel
+
+      - name: Apply karatep kernel tweaks
+        if: env.TWEAKS == 'true'
+        run: |
+          set -e
+          for p in kernel-patches/*.patch; do echo "applying $p"; git -C kernel apply --whitespace=nowarn "$PWD/$p"; done
+
+      - name: Configure (ROM's own config + BakaSU)
+        run: |
+          set -e
+          export LOCALVERSION=
+          O=$PWD/out; mkdir -p "$O"
+          python3 -I bakasu/bootimg.py ikconfig work/rom.bin work/rom.config
+          cp work/rom.config "$O/.config"
+          cat bakasu/common.config bakasu/bakasu.config >> "$O/.config"
+          [ "$TWEAKS" = true ] && cat bakasu/tweaks.config >> "$O/.config"
+          make -C kernel O="$O" ARCH=arm64 LLVM=1 olddefconfig
+          for o in CONFIG_KSU=y CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_KALLSYMS_ALL=y CONFIG_SECURITY_SELINUX=y CONFIG_MODULES=y CONFIG_MODULE_ALLOW_BTF_MISMATCH=y CONFIG_RUST=y CONFIG_MODVERSIONS=y CONFIG_DEBUG_INFO_BTF=y; do
+            grep -qx "$o" "$O/.config" || { echo "::error::missing $o in final config"; exit 1; }
+          done
+          echo "== config differences vs the ROM kernel (expected: only KSU and KALLSYMS_ALL)"
+          diff <(grep -E '^(CONFIG_|# CONFIG_)' work/rom.config | sort) <(grep -E '^(CONFIG_|# CONFIG_)' "$O/.config" | sort) | grep -E '^[<>]' || true
+          echo "release: $(make -C kernel -s O="$O" ARCH=arm64 LLVM=1 kernelrelease)"
+
+      - name: Build kernel
+        run: |
+          export LOCALVERSION=
+          make -C kernel O=$PWD/out ARCH=arm64 LLVM=1 CC="ccache clang" -j"$(nproc)" Image.gz qcom/msm8937-lenovo-karatep.dtb
+          ccache -s | head -8
+
+      - name: Check against the ROM and make the images
+        run: |
+          set -e
+          export LOCALVERSION=
+          REL=$(make -C kernel -s O=$PWD/out ARCH=arm64 LLVM=1 kernelrelease)
+          ROMREL=$(python3 -I bakasu/bootimg.py info work/rom.bin | sed -n 's/^kernel release: //p')
+          echo "ROM kernel: $ROMREL / new kernel: $REL"
+          [ "${ROMREL%% *}" = "$REL" ] || echo "::warning::kernel release differs from the ROM ($ROMREL vs $REL)"
+          echo "KSU symbols in vmlinux: $(llvm-nm out/vmlinux | grep -ci ksu)"
+          python3 -I bakasu/bootimg.py dtb work/rom.bin work/rom.dtb
+          cp out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dts/qcom/msm8937-lenovo-karatep.dtb dist/
+          if cmp -s work/rom.dtb dist/msm8937-lenovo-karatep.dtb; then echo "dtb identical to the ROM's: YES (right kernel source)"; else echo "::error::dtb differs from the ROM's: wrong kernel commit, pass kernel_ref"; exit 1; fi
+          python3 -I bakasu/bootimg.py repack work/rom.bin dist/Image.gz dist/msm8937-lenovo-karatep.dtb dist/evox-boot-bakasu.img
+          python3 -I bakasu/bootimg.py info dist/evox-boot-bakasu.img
+          PREFIX=$(python3 -I bakasu/bootimg.py info dist/evox-boot-bakasu.img | sed -n 's/^lk2nd prefix bytes: //p')
+          if [ "$PREFIX" != 0 ]; then
+            python3 -I bakasu/bootimg.py strip dist/evox-boot-bakasu.img dist/evox-boot-bakasu-plain-for-lk2nd-fastboot.img
+          else
+            cp dist/evox-boot-bakasu.img dist/evox-boot-bakasu-plain-for-lk2nd-fastboot.img
+          fi
+          [ "$(stat -c%s dist/evox-boot-bakasu.img)" -le 67108864 ] || { echo "::error::larger than the 64 MiB partition"; exit 1; }
+          cmp <(python3 -I bakasu/bootimg.py info work/rom.bin | grep -v '^kernel') <(python3 -I bakasu/bootimg.py info dist/evox-boot-bakasu.img | grep -v '^kernel') && echo "ramdisk size and cmdline unchanged"
+          cp bakasu/flash-on-phone.sh dist/
+          cp out/.config dist/config-evox-bakasu.txt
+          (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Publish release
+        run: |
+          gh release create "evox-root-${{ github.run_number }}" dist/* --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Evolution X boot + BakaSU (run ${{ github.run_number }})" \
+            --notes "Rooted Evolution X boot image. Untested on hardware: try it with fastboot boot first. evox-original-boot.img is the unmodified one to go back to."
