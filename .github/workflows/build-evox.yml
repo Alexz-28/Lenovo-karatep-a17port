@@ -434,6 +434,21 @@ jobs:
           path: /home/runner/.ccache
           key: ccache-evox-${{ github.event.inputs.device || 'karatep_mainline' }}-${{ github.run_id }}
 
+      - name: Delete older ccache copies (the new one contains them)
+        if: ${{ always() && (github.event.inputs.use_ccache == 'true' || ((github.event.inputs.use_ccache || 'auto') == 'auto' && !contains(github.event.inputs.build_target, 'systemimage') && !contains(github.event.inputs.build_target, 'bacon'))) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          NEWKEY="ccache-evox-${{ github.event.inputs.device || 'karatep_mainline' }}-${{ github.run_id }}"
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$NEWKEY" --jq '.actions_caches[0].id' | grep -q '[0-9]'; then
+            echo "new ccache was not saved, keeping the old ones"; exit 0
+          fi
+          START=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=ccache-evox-&per_page=100" --jq ".actions_caches[]|select(.created_at < \"$START\")|\"\(.id) \(.key)\"" | while read ID KEY; do
+            echo "deleting $KEY (cache id $ID)"; gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$ID" >/dev/null
+          done
+
       - name: Start the next run in the chain
         if: ${{ !cancelled() && steps.build.outcome != 'success' && (github.event.inputs.chain_remaining || '0') != '0' }}
         env:
