@@ -70,7 +70,7 @@ on:
       build_minutes:
         description: "Time limit of the build step in minutes (GitHub stops the whole job at 360)"
         required: false
-        default: "215"
+        default: "1000"
       chain_remaining:
         description: "If this run does not finish the build (timeout/crash), start this many follow-up runs on its own (ccache carries the progress over)"
         required: false
