@@ -55,6 +55,10 @@ on:
           - "auto"
           - "false"
           - "true"
+      pin_from:
+        description: "Release tag with a pin.xml: sync to exactly those revisions (set automatically for follow-up runs so the saved plan stays valid)"
+        required: false
+        default: ""
       build_minutes:
         description: "Time limit of the build step in minutes (GitHub stops the whole job at 360)"
         required: false
@@ -210,12 +214,22 @@ jobs:
             ccache-evox-karatep_mainline-
 
       - name: Sync Evolution X and mainline trees (staged with .repo pack pruning)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN_FROM: ${{ github.event.inputs.pin_from }}
         run: |
           cd /home/runner/evox
           repo init -u https://github.com/Evolution-X/manifest -b "${{ github.event.inputs.evox_branch || 'cnb' }}" --depth=1 --git-lfs
           mkdir -p .repo/local_manifests
           cp "${{ github.workspace }}/evox/local_manifests/karatep_mainline.xml" .repo/local_manifests/karatep_mainline.xml
-
+          if [ -n "${PIN_FROM}" ]; then
+            if gh release download "${PIN_FROM}" --repo "$GITHUB_REPOSITORY" --pattern pin.xml --dir /tmp --clobber; then
+              cp /tmp/pin.xml .repo/local_manifests/pin.xml
+              echo "==> Syncing to the exact revisions of ${PIN_FROM} ($(grep -c extend-project /tmp/pin.xml) projects)"
+            else
+              echo "::warning::pin ${PIN_FROM} not found, syncing the newest revisions"
+            fi
+          fi
           repo manifest -o /tmp/init_manifest.xml
           python3 - /tmp/init_manifest.xml /tmp/all_projects.list << 'PY'
           import sys, xml.etree.ElementTree as ET
@@ -369,6 +383,28 @@ jobs:
             echo "SIGNING_KEYS_B64 secret not set; falling back to default AOSP testkey."
           fi
 
+      - name: Publish the revision pin (first run of a chain)
+        if: ${{ (github.event.inputs.pin_from || '') == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - << 'PY'
+          import xml.etree.ElementTree as ET, re
+          r = ET.parse('/home/runner/evox/.build-manifest-snapshot.xml').getroot()
+          out = ET.Element('manifest')
+          n = 0
+          for p in r.findall('project'):
+              rev = p.get('revision', '')
+              if re.fullmatch(r'[0-9a-f]{40}', rev):
+                  ET.SubElement(out, 'extend-project', {'name': p.get('name'), 'path': p.get('path') or p.get('name'), 'revision': rev})
+                  n += 1
+          ET.ElementTree(out).write('/tmp/pin.xml', encoding='utf-8', xml_declaration=True)
+          print('pinned projects:', n)
+          PY
+          gh release create "evox-pin-${GITHUB_RUN_ID}" /tmp/pin.xml --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Source revision pin (run ${GITHUB_RUN_ID})" \
+            --notes "Exact source revisions used by run ${GITHUB_RUN_ID}. Follow-up runs sync to these so the saved plan and compile cache stay valid." || echo "::warning::could not publish the pin"
+
       - name: Planning cache key (exact source revisions)
         id: plankey
         run: |
@@ -463,6 +499,7 @@ jobs:
             -f build_type="${{ github.event.inputs.build_type }}" \
             -f with_dexpreopt="${{ github.event.inputs.with_dexpreopt }}" \
             -f use_ccache="${{ github.event.inputs.use_ccache }}" \
+            -f pin_from="${{ github.event.inputs.pin_from || format('evox-pin-{0}', github.run_id) }}" \
             -f chain_remaining="$N"
 
       - name: Upload error.log on failure
