@@ -55,6 +55,10 @@ on:
           - "auto"
           - "false"
           - "true"
+      build_minutes:
+        description: "Time limit of the build step in minutes (GitHub stops the whole job at 360)"
+        required: false
+        default: "215"
       chain_remaining:
         description: "If this run does not finish the build (timeout/crash), start this many follow-up runs on its own (ccache carries the progress over)"
         required: false
@@ -409,7 +413,7 @@ jobs:
 
       - name: Build Evolution X (${{ github.event.inputs.build_target }})
         id: build
-        timeout-minutes: 215
+        timeout-minutes: ${{ fromJSON(github.event.inputs.build_minutes || '215') }}
         env:
           DEVICE_CODENAME: ${{ github.event.inputs.device || 'karatep_mainline' }}
           PRECHECK_TARGETS: ${{ github.event.inputs.precheck_targets }}
