@@ -107,7 +107,7 @@ setup_memory_cap || true
 # --- still leaves a trace of memory, swap, disk and OOM kills.
 start_diag() {
     [[ -n "${DIAG_TOKEN:-}" && -n "${GITHUB_REPOSITORY:-}" ]] || return 0
-    local d=/tmp/diag br="diag-${GITHUB_RUN_ID:-0}-${BUILD_TARGET}"
+    local d=/tmp/diag br="diag-${GITHUB_RUN_ID:-0}-${BUILD_TARGET}${DIAG_TAG:+-$DIAG_TAG}"
     rm -rf "$d"; mkdir -p "$d"
     (
         set +e +x
@@ -188,6 +188,7 @@ trap report_disk_summary EXIT
 if [[ -f /swapfile_soong ]]; then
     echo "==> Generating Soong/Kati Ninja files before reclaiming /swapfile_soong..."
     run_mka --skip-ninja
+    if [[ "${PLAN_ONLY:-0}" == "1" ]]; then echo "==> Planning finished (PLAN_ONLY), leaving the build to the next step."; exit 0; fi
     sudo swapoff /swapfile_soong
     sudo rm -f /swapfile_soong
     echo "==> Reclaimed /swapfile_soong (maximizing disk headroom for Ninja/packaging):"
@@ -196,6 +197,11 @@ if [[ -f /swapfile_soong ]]; then
     export GOMAXPROCS=2
     free -h || true
     df -h .
+fi
+
+if [[ "${PLAN_ONLY:-0}" == "1" ]]; then
+    run_mka --skip-ninja
+    echo "==> Planning finished (PLAN_ONLY), leaving the build to the next step."; exit 0
 fi
 
 if [[ -n "$PRECHECK_TARGETS" ]]; then

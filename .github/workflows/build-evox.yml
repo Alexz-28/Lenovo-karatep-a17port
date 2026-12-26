@@ -361,6 +361,48 @@ jobs:
             echo "SIGNING_KEYS_B64 secret not set; falling back to default AOSP testkey."
           fi
 
+      - name: Planning cache key (exact source revisions)
+        id: plankey
+        run: |
+          H=$(sha256sum /home/runner/evox/.build-manifest-snapshot.xml | cut -c1-24)
+          echo "key=plan-v1-${{ github.event.inputs.device || 'karatep_mainline' }}-$H" >> "$GITHUB_OUTPUT"
+
+      - name: Restore planning cache
+        id: planrestore
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/evox/out
+          key: ${{ steps.plankey.outputs.key }}
+
+      - name: Make the sources older than the cached plan, so Soong and Kati keep it
+        if: steps.planrestore.outputs.cache-hit == 'true'
+        run: |
+          cd /home/runner/evox
+          find . -path ./out -prune -o -print0 | xargs -0 -P4 -n 4000 touch -h -d '2020-01-01 00:00:00'
+          echo "plan cache restored, sources set to 2020-01-01"
+
+      - name: Plan Soong and Kati (the slow part, cached for later runs)
+        timeout-minutes: 200
+        env:
+          DEVICE_CODENAME: ${{ github.event.inputs.device || 'karatep_mainline' }}
+          BUILD_TARGET: ${{ github.event.inputs.build_target }}
+          BUILD_TYPE: ${{ github.event.inputs.build_type }}
+          WITH_DEXPREOPT_FLAG: ${{ github.event.inputs.with_dexpreopt }}
+          USE_CCACHE: ${{ github.event.inputs.use_ccache || 'auto' }}
+          BUILD_USERNAME: ${{ github.actor }}
+          DIAG_TOKEN: ${{ github.token }}
+          DIAG_TAG: plan
+          PLAN_ONLY: "1"
+        run: |
+          bash "${{ github.workspace }}/evox/scripts/build.sh" /home/runner/evox
+
+      - name: Save planning cache
+        if: success() && steps.planrestore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/evox/out
+          key: ${{ steps.plankey.outputs.key }}
+
       - name: Build Evolution X (${{ github.event.inputs.build_target }})
         timeout-minutes: 285
         env:
