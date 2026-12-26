@@ -1,0 +1,9 @@
+== 21:05:34Z mem used 2259/15983 MB avail 13724 swap 0/38911 MB load 1.67 1.15 1.02 disk 18G
+   cgroup mem 4MB swap 0MB events: low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
+   top: Runner.Worker=127MB provjobd1371656=119MB Runner.Listener=100MB dockerd=64MB php-fpm8.3=48MB 
+== 21:06:34Z mem used 2900/15983 MB avail 13083 swap 0/38911 MB load 2.42 1.47 1.14 disk 18G
+   cgroup mem 1167MB swap 0MB events: low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
+   top: soong_ui=210MB compile=128MB Runner.Worker=127MB compile=124MB provjobd1371656=118MB 
+== 21:07:34Z mem used 2892/15983 MB avail 13091 swap 0/38911 MB load 3.16 1.92 1.32 disk 18G
+   cgroup mem 1747MB swap 0MB events: low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
+   top: soong_ui=210MB Runner.Worker=127MB provjobd1371656=118MB compile=112MB compile=107MB 
