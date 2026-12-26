@@ -59,6 +59,14 @@ on:
         description: "Release tag with a pin.xml: sync to exactly those revisions (set automatically for follow-up runs so the saved plan stays valid)"
         required: false
         default: ""
+      zram_gb:
+        description: "Size of the compressed RAM swap (zram) in GB"
+        required: false
+        default: "4"
+      reserve_mb:
+        description: "RAM (MB) kept out of the build's memory cap for the runner and zram"
+        required: false
+        default: "3584"
       build_minutes:
         description: "Time limit of the build step in minutes (GitHub stops the whole job at 360)"
         required: false
@@ -163,10 +171,10 @@ jobs:
             if [ -e /sys/block/zram0/comp_algorithm ] && grep -qw zstd /sys/block/zram0/comp_algorithm 2>/dev/null; then
               echo zstd | sudo tee /sys/block/zram0/comp_algorithm >/dev/null || true
             fi
-            if echo 4G | sudo tee /sys/block/zram0/disksize >/dev/null &&
+            if echo "${{ github.event.inputs.zram_gb || '4' }}G" | sudo tee /sys/block/zram0/disksize >/dev/null &&
                sudo mkswap /dev/zram0 >/dev/null &&
                sudo swapon -p 100 /dev/zram0; then
-              echo "4G zstd zram active"
+              echo "${{ github.event.inputs.zram_gb || '4' }}G zstd zram active"
             else
               echo "zram setup failed; resetting zram0 (disk swap fallback will run after sync)"
               sudo swapoff /dev/zram0 2>/dev/null || true
@@ -435,6 +443,7 @@ jobs:
           USE_CCACHE: ${{ github.event.inputs.use_ccache || 'auto' }}
           BUILD_USERNAME: ${{ github.actor }}
           DIAG_TOKEN: ${{ github.token }}
+          RUNNER_RESERVE_MB: ${{ github.event.inputs.reserve_mb || '3584' }}
           DIAG_TAG: plan
           PLAN_ONLY: "1"
         run: |
@@ -459,6 +468,7 @@ jobs:
           USE_CCACHE: ${{ github.event.inputs.use_ccache || 'auto' }}
           BUILD_USERNAME: ${{ github.actor }}
           DIAG_TOKEN: ${{ github.token }}
+          RUNNER_RESERVE_MB: ${{ github.event.inputs.reserve_mb || '3584' }}
           CCACHE_MAXSIZE: ${{ github.event.inputs.use_ccache == 'true' && '6G' || '3G' }}
         run: |
           bash "${{ github.workspace }}/evox/scripts/build.sh" /home/runner/evox
@@ -500,6 +510,8 @@ jobs:
             -f with_dexpreopt="${{ github.event.inputs.with_dexpreopt }}" \
             -f use_ccache="${{ github.event.inputs.use_ccache }}" \
             -f pin_from="${{ github.event.inputs.pin_from || format('evox-pin-{0}', github.run_id) }}" \
+            -f zram_gb="${{ github.event.inputs.zram_gb || '4' }}" \
+            -f reserve_mb="${{ github.event.inputs.reserve_mb || '3584' }}" \
             -f chain_remaining="$N"
 
       - name: Upload error.log on failure
