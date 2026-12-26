@@ -1,0 +1,38 @@
+name: Runner memory-cap test
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: cgroup v2 memory cap test
+        run: |
+          set +e
+          stat -fc %T /sys/fs/cgroup; cat /sys/fs/cgroup/cgroup.controllers; cat /sys/fs/cgroup/cgroup.subtree_control
+          free -m
+          sudo mkdir /sys/fs/cgroup/buildcap && echo made
+          echo +memory | sudo tee /sys/fs/cgroup/cgroup.subtree_control
+          cat /sys/fs/cgroup/buildcap/cgroup.controllers
+          echo 2G | sudo tee /sys/fs/cgroup/buildcap/memory.max
+          echo 8G | sudo tee /sys/fs/cgroup/buildcap/memory.swap.max
+          sudo fallocate -l 6G /swapt && sudo chmod 600 /swapt && sudo mkswap /swapt && sudo swapon /swapt; swapon --show
+          ( echo $BASHPID | sudo tee /sys/fs/cgroup/buildcap/cgroup.procs; cat /proc/self/cgroup
+            python3 -c "
+          b=bytearray(); import time
+          for i in range(40):
+              b.extend(b'x'*(100*1024*1024)+bytes(range(256))*0)  # 100MB steps, touched
+              b[-1]=1
+          print('allocated', len(b)//1048576, 'MB'); time.sleep(2)"
+            echo "python exit $?" )
+          echo "--- cgroup stats"; cat /sys/fs/cgroup/buildcap/memory.current /sys/fs/cgroup/buildcap/memory.swap.current; grep -E 'oom|max' /sys/fs/cgroup/buildcap/memory.events
+          free -m
+      - name: diag branch push test
+        run: |
+          set +e
+          git config user.name diag; git config user.email diag@example.invalid
+          git checkout -q --orphan diag-test && git rm -rf -q . 
+          date -u > heartbeat.txt; free -m >> heartbeat.txt
+          git add heartbeat.txt && git commit -q -m "diag test" && git push -q -f origin HEAD:refs/heads/diag-test && echo "push ok"
