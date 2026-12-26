@@ -1,0 +1,57 @@
+name: Test syncing to pinned revisions
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install repo
+        run: |
+          mkdir -p ~/.bin && curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/.bin/repo && chmod +x ~/.bin/repo
+          echo "$HOME/.bin" >> "$GITHUB_PATH"
+          git config --global user.name t; git config --global user.email t@example.invalid
+      - name: init, pin two projects to older commits, sync
+        run: |
+          set -e
+          mkdir ~/evox && cd ~/evox
+          repo init -u https://github.com/Evolution-X/manifest -b cnb --depth=1 --git-lfs
+          mkdir -p .repo/local_manifests
+          cp "$GITHUB_WORKSPACE/evox/local_manifests/karatep_mainline.xml" .repo/local_manifests/
+          repo manifest -o /tmp/m.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET, subprocess, json, re
+          r=ET.parse('/tmp/m.xml').getroot()
+          remotes={x.get('name'):x.get('fetch') for x in r.findall('remote')}
+          d=r.find('default')
+          out=[]
+          for p in r.findall('project'):
+              path=p.get('path') or p.get('name')
+              if path in ('frameworks/base','packages/apps/Settings'):
+                  rem=p.get('remote') or d.get('remote')
+                  url=remotes[rem].rstrip('/')+'/'+p.get('name')
+                  rev=(p.get('revision') or d.get('revision')).replace('refs/heads/','')
+                  m=re.search(r'github.com/([^/]+/[^/.]+)',url)
+                  print(path,p.get('name'),url,rev)
+                  sha=subprocess.check_output(['gh','api',f'repos/{m.group(1)}/commits?sha={rev}&per_page=30','--jq','.[20].sha']).decode().strip()
+                  head=subprocess.check_output(['gh','api',f'repos/{m.group(1)}/commits?sha={rev}&per_page=1','--jq','.[0].sha']).decode().strip()
+                  print('  head',head,'pinned',sha)
+                  out.append((p.get('name'),path,sha))
+          with open('/home/runner/evox/.repo/local_manifests/pin.xml','w') as f:
+              f.write('<manifest>\n')
+              for n,pa,s in out: f.write(f'  <extend-project name="{n}" path="{pa}" revision="{s}" />\n')
+              f.write('</manifest>\n')
+          json.dump(out,open('/tmp/pins.json','w'))
+          PY
+          cat .repo/local_manifests/pin.xml
+          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch frameworks/base packages/apps/Settings
+          python3 - <<'PY'
+          import json,subprocess
+          ok=True
+          for n,p,s in json.load(open('/tmp/pins.json')):
+              h=subprocess.check_output(['git','-C','/home/runner/evox/'+p,'rev-parse','HEAD']).decode().strip()
+              print(p,'HEAD',h,'wanted',s,'OK' if h==s else 'MISMATCH'); ok&=(h==s)
+          raise SystemExit(0 if ok else 1)
+          PY
