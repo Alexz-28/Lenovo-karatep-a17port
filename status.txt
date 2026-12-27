@@ -1,7 +1,3 @@
-== 15:54:08Z mem used 3191/15983 MB avail 12792 swap 149/38911 MB load 1.54 2.12 1.98 disk 5G
-   cgroup mem 1235MB swap 0MB events: low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
-   top: provjobd3602092=98MB Runner.Worker=72MB multipathd=42MB Runner.Listener=39MB php-fpm8.3=22MB 
-== 15:55:08Z mem used 8635/15983 MB avail 7348 swap 142/38911 MB load 1.60 2.04 1.96 disk 5G
    cgroup mem 8923MB swap 0MB events: low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
    top: ckati=6585MB provjobd3602092=100MB Runner.Worker=76MB soong_ui=62MB Runner.Listener=42MB 
 == 15:56:08Z mem used 13392/15983 MB avail 2591 swap 144/38911 MB load 1.39 1.89 1.91 disk 5G
@@ -493,3 +489,12 @@
 == 18:39:30Z mem used 7581/15983 MB avail 8402 swap 7941/8191 MB load 13.88 11.01 9.45 disk 19G
    cgroup mem 11143MB swap 7834MB events: low 0 high 0 max 21213 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 1 
    top: java=2468MB ninja=1103MB java=785MB soong_ui=388MB javac=186MB 
+== 18:40:31Z mem used 8100/15983 MB avail 7882 swap 7940/8191 MB load 13.77 11.56 9.74 disk 19G
+   cgroup mem 11746MB swap 7833MB events: low 0 high 0 max 21213 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 1 
+   top: java=1621MB java=1349MB ninja=1104MB java=1005MB soong_ui=388MB 
+== 18:41:31Z mem used 8940/15983 MB avail 7042 swap 7940/8191 MB load 14.22 12.08 10.04 disk 19G
+   cgroup mem 12110MB swap 7833MB events: low 0 high 0 max 21354 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 1 
+   top: java=2632MB java=1293MB ninja=1106MB java=794MB soong_ui=388MB 
+== 18:42:31Z mem used 8117/15983 MB avail 7866 swap 7939/8191 MB load 13.53 12.29 10.24 disk 19G
+   cgroup mem 11373MB swap 7832MB events: low 0 high 0 max 21354 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 1 
+   top: java=2683MB ninja=1106MB java=816MB java=436MB soong_ui=388MB 
