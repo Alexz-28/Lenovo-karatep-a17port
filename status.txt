@@ -1,12 +1,3 @@
-   cgroup mem 5886MB swap 7703MB events: low 0 high 0 max 11465 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 9 
-   top: ninja=1029MB soong_ui=256MB provjobd2161335=108MB clang++-real=104MB Runner.Worker=77MB 
-== 17:14:32Z mem used 4228/15983 MB avail 11755 swap 7828/8191 MB load 3.24 3.55 5.14 disk 25G
-   cgroup mem 6046MB swap 7695MB events: low 0 high 0 max 11465 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 9 
-   top: ninja=1038MB soong_ui=278MB clang++-real=180MB provjobd2161335=108MB Runner.Worker=77MB 
-== 17:15:33Z mem used 4730/15983 MB avail 11253 swap 7820/8191 MB load 7.57 4.68 5.41 disk 25G
-   cgroup mem 6947MB swap 7688MB events: low 0 high 0 max 11465 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 9 
-   top: ninja=1045MB java=542MB java=360MB soong_ui=285MB provjobd2161335=123MB 
-== 17:16:34Z mem used 4731/15983 MB avail 11251 swap 7802/8191 MB load 8.42 5.45 5.63 disk 25G
    cgroup mem 7271MB swap 7670MB events: low 0 high 0 max 11465 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 9 
    top: ninja=1064MB javac=390MB java=293MB soong_ui=292MB java=281MB 
 == 17:17:34Z mem used 4806/15983 MB avail 11177 swap 7798/8191 MB load 8.59 6.01 5.82 disk 25G
@@ -498,3 +489,12 @@
 == 20:01:08Z mem used 6726/15983 MB avail 9257 swap 8190/8191 MB load 8.93 9.15 9.02 disk 5G
    cgroup mem 10114MB swap 8068MB events: low 0 high 0 max 29516 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 11 
    top: java=1847MB ninja=1214MB soong_ui=658MB clang++-real=137MB clang++-real=127MB 
+== 20:02:09Z mem used 8175/15983 MB avail 7807 swap 8190/8191 MB load 9.69 9.35 9.10 disk 5G
+   cgroup mem 11810MB swap 8068MB events: low 0 high 0 max 29516 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 11 
+   top: java=3249MB ninja=1215MB soong_ui=660MB clang++-real=219MB clang++-real=198MB 
+== 20:03:10Z mem used 7965/15983 MB avail 8017 swap 8190/8191 MB load 9.70 9.39 9.13 disk 5G
+   cgroup mem 11657MB swap 8068MB events: low 0 high 0 max 29516 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 11 
+   top: java=3102MB ninja=1215MB soong_ui=660MB clang++-real=181MB clang++-real=152MB 
+== 20:04:10Z mem used 5652/15983 MB avail 10330 swap 8187/8191 MB load 9.36 9.37 9.14 disk 5G
+   cgroup mem 9584MB swap 8065MB events: low 0 high 0 max 29516 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 11 
+   top: ninja=1218MB soong_ui=665MB java=664MB java=365MB provjobd2161335=128MB 
