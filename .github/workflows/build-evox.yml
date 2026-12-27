@@ -458,7 +458,7 @@ jobs:
 
       - name: Build Evolution X (${{ github.event.inputs.build_target }})
         id: build
-        timeout-minutes: ${{ fromJSON(github.event.inputs.build_minutes || '215') }}
+        timeout-minutes: 355
         env:
           DEVICE_CODENAME: ${{ github.event.inputs.device || 'karatep_mainline' }}
           PRECHECK_TARGETS: ${{ github.event.inputs.precheck_targets }}
@@ -470,8 +470,14 @@ jobs:
           DIAG_TOKEN: ${{ github.token }}
           RUNNER_RESERVE_MB: ${{ github.event.inputs.reserve_mb || '3584' }}
           CCACHE_MAXSIZE: ${{ github.event.inputs.use_ccache == 'true' && '6G' || '3G' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          bash "${{ github.workspace }}/evox/scripts/build.sh" /home/runner/evox
+          # stop the build ourselves 12 minutes before GitHub's 6 hour job limit, so ccache can still be saved
+          START=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          LEFT=$(( 360*60 - ( $(date +%s) - $(date -d "$START" +%s) ) - 12*60 ))
+          if [ -n "${{ github.event.inputs.build_minutes }}" ] && [ "${{ github.event.inputs.build_minutes }}" -lt $(( LEFT/60 )) ]; then LEFT=$(( ${{ github.event.inputs.build_minutes }} * 60 )); fi
+          echo "==> build may run for $(( LEFT/60 )) more minutes"
+          timeout -s INT -k 180 "${LEFT}s" bash "${{ github.workspace }}/evox/scripts/build.sh" /home/runner/evox
 
       - name: Save ccache
         if: ${{ always() && (github.event.inputs.use_ccache == 'true' || ((github.event.inputs.use_ccache || 'auto') == 'auto' && !contains(github.event.inputs.build_target, 'systemimage') && !contains(github.event.inputs.build_target, 'bacon'))) }}

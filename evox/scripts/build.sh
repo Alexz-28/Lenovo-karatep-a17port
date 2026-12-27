@@ -78,7 +78,7 @@ if [[ -z "${JOBS:-}" ]]; then
 fi
 export SOONG_NINJA="${SOONG_NINJA:-ninja}"
 export NINJA_HIGHMEM_NUM_JOBS="${NINJA_HIGHMEM_NUM_JOBS:-1}"
-export _JAVA_OPTIONS="${_JAVA_OPTIONS:--Xmx2g}"
+export _JAVA_OPTIONS="${_JAVA_OPTIONS:--Xmx5g}"
 export GOGC="${GOGC:-40}"
 export GOMEMLIMIT="${GOMEMLIMIT:-24GiB}"
 export GOMAXPROCS="${GOMAXPROCS:-2}"
