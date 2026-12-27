@@ -463,6 +463,18 @@ jobs:
           find . -path ./out -prune -o -print0 | xargs -0 -P4 -n 4000 touch -h -d '2020-01-01 00:00:00'
           echo "plan cache restored, sources set to 2020-01-01"
 
+      - name: Make room on the disk when the restored state left little of it
+        if: steps.staterestore.outputs.restored == 'true'
+        run: |
+          df -h /home/runner/evox | tail -1
+          FREE_GB=$(df -BG --output=avail /home/runner/evox | tail -1 | tr -dc 0-9)
+          if [ "${FREE_GB:-0}" -lt 12 ]; then
+            echo "only ${FREE_GB} GB free, emptying the ccache folder (it stays enabled, only its stored objects go)"
+            du -sh /home/runner/.ccache 2>/dev/null || true
+            rm -rf /home/runner/.ccache/* 2>/dev/null || true
+            df -h /home/runner/evox | tail -1
+          fi
+
       - name: Plan Soong and Kati (the slow part, cached for later runs)
         timeout-minutes: 200
         env:
@@ -520,6 +532,9 @@ jobs:
           cd /home/runner/evox
           [ -d out ] || { echo "no out/ folder, nothing to save"; exit 0; }
           export STATE_TAG GITHUB_REPOSITORY
+          FREE_GB=$(df -BG --output=avail /home/runner/evox | tail -1 | tr -dc 0-9)
+          echo "free disk before saving: ${FREE_GB} GB"
+          if [ "${FREE_GB:-0}" -lt 6 ]; then echo "low disk, emptying the ccache folder first"; rm -rf /home/runner/.ccache/* 2>/dev/null || true; df -h /home/runner/evox | tail -1; fi
           gh release view "$STATE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$STATE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "Build state ($STATE_TAG)" \
               --notes "Saved ninja working folder (out/) of an unfinished Evolution X build, in 1.9 GB pieces. The next run downloads it and continues."
