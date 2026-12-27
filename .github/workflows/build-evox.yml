@@ -47,9 +47,9 @@ on:
           - "false"
           - "true"
       use_ccache:
-        description: "ccache mode (auto disables ccache for systemimage/bacon to save 3-4G disk)"
+        description: "ccache mode. Keep it 'true' for every run: switching it changes USE_CCACHE and makes Soong throw away the saved plan (auto disables ccache for systemimage/bacon)"
         required: true
-        default: "auto"
+        default: "true"
         type: choice
         options:
           - "auto"
