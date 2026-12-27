@@ -67,6 +67,10 @@ on:
         description: "RAM (MB) kept out of the build's memory cap for the runner and zram"
         required: false
         default: "3584"
+      state_from:
+        description: "Release tag holding the saved build state of an earlier run (set automatically for follow-up runs; makes ninja continue instead of starting over)"
+        required: false
+        default: ""
       build_minutes:
         description: "Time limit of the build step in minutes (GitHub stops the whole job at 360)"
         required: false
@@ -413,6 +417,31 @@ jobs:
             --title "Source revision pin (run ${GITHUB_RUN_ID})" \
             --notes "Exact source revisions used by run ${GITHUB_RUN_ID}. Follow-up runs sync to these so the saved plan and compile cache stay valid." || echo "::warning::could not publish the pin"
 
+      - name: Restore the saved build state (continue where the last run stopped)
+        id: staterestore
+        if: ${{ (github.event.inputs.state_from || '') != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE_TAG: ${{ github.event.inputs.state_from }}
+        run: |
+          set -eo pipefail
+          recreate_swap() { sudo fallocate -l 30G /swapfile_soong && sudo chmod 600 /swapfile_soong && sudo mkswap /swapfile_soong >/dev/null && sudo swapon -p 5 /swapfile_soong || true; }
+          INFO=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$STATE_TAG")
+          DONE=$(echo "$INFO" | python3 -c "import sys,json; a=[x['name'] for x in json.load(sys.stdin)['assets'] if x['name'].endswith('.done')]; print(sorted(a)[-1] if a else '')")
+          if [ -z "$DONE" ]; then echo "no finished state in $STATE_TAG, starting from the plan cache"; exit 0; fi
+          GEN="${DONE%.done}"
+          PARTS=$(echo "$INFO" | python3 -c "import sys,json; g='$GEN'; print(' '.join(sorted(x['name'] for x in json.load(sys.stdin)['assets'] if x['name'].startswith(g+'.part'))))")
+          echo "==> restoring $GEN from: $PARTS"
+          mkdir -p /home/runner/evox
+          # the planning swapfile is not needed when the plan comes with the state, and its disk space is
+          sudo swapoff /swapfile_soong 2>/dev/null || true; sudo rm -f /swapfile_soong
+          trap 'echo "restore failed, cleaning up"; rm -rf /home/runner/evox/out; recreate_swap' ERR
+          for p in $PARTS; do gh release download "$STATE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$p" --output -; done | zstd -d -T0 | tar -x -C /home/runner/evox
+          echo "restored=true" >> "$GITHUB_OUTPUT"
+          du -sh /home/runner/evox/out | tail -1
+          df -h /home/runner/evox | tail -1
+
       - name: Planning cache key (exact source revisions)
         id: plankey
         run: |
@@ -421,13 +450,14 @@ jobs:
 
       - name: Restore planning cache
         id: planrestore
+        if: steps.staterestore.outputs.restored != 'true'
         uses: actions/cache/restore@v4
         with:
           path: /home/runner/evox/out
           key: ${{ steps.plankey.outputs.key }}
 
       - name: Make the sources older than the cached plan, so Soong and Kati keep it
-        if: steps.planrestore.outputs.cache-hit == 'true'
+        if: steps.planrestore.outputs.cache-hit == 'true' || steps.staterestore.outputs.restored == 'true'
         run: |
           cd /home/runner/evox
           find . -path ./out -prune -o -print0 | xargs -0 -P4 -n 4000 touch -h -d '2020-01-01 00:00:00'
@@ -450,7 +480,7 @@ jobs:
           bash "${{ github.workspace }}/evox/scripts/build.sh" /home/runner/evox
 
       - name: Save planning cache
-        if: success() && steps.planrestore.outputs.cache-hit != 'true'
+        if: success() && steps.planrestore.outputs.cache-hit != 'true' && steps.staterestore.outputs.restored != 'true'
         uses: actions/cache/save@v4
         with:
           path: /home/runner/evox/out
@@ -472,9 +502,9 @@ jobs:
           CCACHE_MAXSIZE: ${{ github.event.inputs.use_ccache == 'true' && '6G' || '3G' }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          # stop the build ourselves 12 minutes before GitHub's 6 hour job limit, so ccache can still be saved
+          # stop the build ourselves 30 minutes before GitHub's 6 hour job limit, so ccache can still be saved
           START=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
-          LEFT=$(( 360*60 - ( $(date +%s) - $(date -d "$START" +%s) ) - 12*60 ))
+          LEFT=$(( 360*60 - ( $(date +%s) - $(date -d "$START" +%s) ) - 30*60 ))
           if [ -n "${{ github.event.inputs.build_minutes }}" ] && [ "${{ github.event.inputs.build_minutes }}" -lt $(( LEFT/60 )) ]; then LEFT=$(( ${{ github.event.inputs.build_minutes }} * 60 )); fi
           echo "==> build may run for $(( LEFT/60 )) more minutes"
           timeout -s INT -k 180 "${LEFT}s" bash "${{ github.workspace }}/evox/scripts/build.sh" /home/runner/evox
@@ -485,6 +515,41 @@ jobs:
         with:
           path: /home/runner/.ccache
           key: ccache-evox-${{ github.event.inputs.device || 'karatep_mainline' }}-${{ github.run_id }}
+
+      - name: Save the build state for the next run
+        if: ${{ always() && steps.build.outcome != 'success' && steps.build.outcome != 'skipped' }}
+        timeout-minutes: 45
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE_TAG: ${{ github.event.inputs.state_from || format('evox-state-{0}', github.run_id) }}
+        run: |
+          set -o pipefail
+          cd /home/runner/evox
+          [ -d out ] || { echo "no out/ folder, nothing to save"; exit 0; }
+          export STATE_TAG GITHUB_REPOSITORY
+          gh release view "$STATE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$STATE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "Build state ($STATE_TAG)" \
+              --notes "Saved ninja working folder (out/) of an unfinished Evolution X build, in 1.9 GB pieces. The next run downloads it and continues."
+          GEN="state-${GITHUB_RUN_ID}"
+          cat > /tmp/up.sh << 'UP'
+          #!/bin/bash
+          f="/tmp/$FILE"
+          cat > "$f"
+          for try in 1 2 3; do
+            gh release upload "$STATE_TAG" "$f" --repo "$GITHUB_REPOSITORY" --clobber && { rm -f "$f"; exit 0; }
+            echo "upload of $FILE failed (try $try)" >&2; sleep 15
+          done
+          exit 1
+          UP
+          chmod +x /tmp/up.sh
+          echo "==> saving out/ ($(du -sh out | cut -f1)) as $GEN"
+          tar -cf - out | zstd -T2 -3 | split -b 1900M -d -a 3 --filter=/tmp/up.sh - "$GEN.part"
+          echo "finished $(date -u +%FT%TZ)" > "/tmp/$GEN.done"
+          gh release upload "$STATE_TAG" "/tmp/$GEN.done" --repo "$GITHUB_REPOSITORY" --clobber
+          # the new copy is complete, drop older ones
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$STATE_TAG" --jq ".assets[]|select(.name|startswith(\"state-\") and (startswith(\"$GEN.\")|not))|.id" | while read ID; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$ID" >/dev/null && echo "deleted old state asset $ID"
+          done
 
       - name: Delete older ccache copies (the new one contains them)
         if: ${{ always() && (github.event.inputs.use_ccache == 'true' || ((github.event.inputs.use_ccache || 'auto') == 'auto' && !contains(github.event.inputs.build_target, 'systemimage') && !contains(github.event.inputs.build_target, 'bacon'))) }}
@@ -518,6 +583,7 @@ jobs:
             -f pin_from="${{ github.event.inputs.pin_from || format('evox-pin-{0}', github.run_id) }}" \
             -f zram_gb="${{ github.event.inputs.zram_gb || '4' }}" \
             -f reserve_mb="${{ github.event.inputs.reserve_mb || '3584' }}" \
+            -f state_from="${{ github.event.inputs.state_from || format('evox-state-{0}', github.run_id) }}" \
             -f chain_remaining="$N"
 
       - name: Upload error.log on failure
