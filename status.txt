@@ -178,3 +178,14 @@
 == 23:58:02Z mem used 14721/15983 MB avail 1261 swap 37830/38911 MB load 4.12 3.99 4.11 disk 16G
    cgroup mem 12398MB swap 37720MB events: low 0 high 0 max 79245 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 104 
    top: soong_build=11924MB provjobd2284119=98MB Runner.Worker=74MB Runner.Listener=65MB multipathd=42MB 
+== 23:59:03Z mem used 14798/15983 MB avail 1184 swap 38573/38911 MB load 4.52 4.14 4.16 disk 16G
+   cgroup mem 12399MB swap 38462MB events: low 0 high 0 max 80154 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 111 
+   top: soong_build=12022MB provjobd2284119=98MB Runner.Worker=74MB Runner.Listener=65MB multipathd=42MB 
+== 00:00:03Z mem used 14936/15983 MB avail 1047 swap 38911/38911 MB load 4.63 4.24 4.19 disk 16G
+   cgroup mem 12399MB swap 38801MB events: low 0 high 0 max 104682 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 111 
+   top: soong_build=12219MB provjobd2284119=98MB Runner.Worker=74MB Runner.Listener=66MB multipathd=42MB 
+== 00:01:04Z mem used 14948/15983 MB avail 1035 swap 38911/38911 MB load 5.44 4.54 4.30 disk 16G
+   cgroup mem 12399MB swap 38801MB events: low 0 high 0 max 173537 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 111 
+   top: provjobd2284119=97MB Runner.Worker=74MB Runner.Listener=66MB multipathd=42MB python3=28MB 
+[ 5702.524539] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=evoxbuild,mems_allowed=0,oom_memcg=/evoxbuild,task_memcg=/evoxbuild,task=soong_build,pid=35855,uid=1001
+[ 5702.524584] Memory cgroup out of memory: Killed process 35855 (soong_build) total-vm:53653616kB, anon-rss:12521532kB, file-rss:8kB, shmem-rss:0kB, UID:1001 pgtables:102796kB oom_score_adj:500
