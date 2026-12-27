@@ -88,3 +88,12 @@
 == 00:02:08Z mem used 14464/15983 MB avail 1518 swap 21291/38911 MB load 4.20 3.74 3.45 disk 16G
    cgroup mem 12399MB swap 21150MB events: low 0 high 0 max 46356 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 53 
    top: soong_build=11806MB provjobd4281337=99MB Runner.Worker=61MB Runner.Listener=49MB multipathd=42MB 
+== 00:03:09Z mem used 14587/15983 MB avail 1396 swap 21095/38911 MB load 4.29 3.84 3.50 disk 16G
+   cgroup mem 12399MB swap 20956MB events: low 0 high 0 max 47643 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 60 
+   top: soong_build=12013MB provjobd4281337=99MB Runner.Worker=61MB Runner.Listener=49MB multipathd=42MB 
+== 00:04:09Z mem used 14590/15983 MB avail 1392 swap 21120/38911 MB load 4.66 4.04 3.60 disk 16G
+   cgroup mem 12398MB swap 20982MB events: low 0 high 0 max 49541 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 60 
+   top: soong_build=11995MB provjobd4281337=100MB Runner.Worker=62MB Runner.Listener=50MB multipathd=42MB 
+== 00:05:09Z mem used 14532/15983 MB avail 1451 swap 21150/38911 MB load 4.66 4.14 3.66 disk 16G
+   cgroup mem 12396MB swap 21012MB events: low 0 high 0 max 51539 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 60 
+   top: soong_build=11979MB provjobd4281337=100MB Runner.Worker=62MB Runner.Listener=50MB multipathd=42MB 
