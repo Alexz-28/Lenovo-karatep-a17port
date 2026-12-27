@@ -502,19 +502,12 @@ jobs:
           CCACHE_MAXSIZE: ${{ github.event.inputs.use_ccache == 'true' && '6G' || '3G' }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          # stop the build ourselves 30 minutes before GitHub's 6 hour job limit, so ccache can still be saved
+          # stop the build ourselves 40 minutes before GitHub's 6 hour job limit, so ccache can still be saved
           START=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
-          LEFT=$(( 360*60 - ( $(date +%s) - $(date -d "$START" +%s) ) - 30*60 ))
+          LEFT=$(( 360*60 - ( $(date +%s) - $(date -d "$START" +%s) ) - 40*60 ))
           if [ -n "${{ github.event.inputs.build_minutes }}" ] && [ "${{ github.event.inputs.build_minutes }}" -lt $(( LEFT/60 )) ]; then LEFT=$(( ${{ github.event.inputs.build_minutes }} * 60 )); fi
           echo "==> build may run for $(( LEFT/60 )) more minutes"
           timeout -s INT -k 180 "${LEFT}s" bash "${{ github.workspace }}/evox/scripts/build.sh" /home/runner/evox
-
-      - name: Save ccache
-        if: ${{ always() && (github.event.inputs.use_ccache == 'true' || ((github.event.inputs.use_ccache || 'auto') == 'auto' && !contains(github.event.inputs.build_target, 'systemimage') && !contains(github.event.inputs.build_target, 'bacon'))) }}
-        uses: actions/cache/save@v4
-        with:
-          path: /home/runner/.ccache
-          key: ccache-evox-${{ github.event.inputs.device || 'karatep_mainline' }}-${{ github.run_id }}
 
       - name: Save the build state for the next run
         if: ${{ always() && steps.build.outcome != 'success' && steps.build.outcome != 'skipped' }}
@@ -550,6 +543,13 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$STATE_TAG" --jq ".assets[]|select(.name|startswith(\"state-\") and (startswith(\"$GEN.\")|not))|.id" | while read ID; do
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$ID" >/dev/null && echo "deleted old state asset $ID"
           done
+
+      - name: Save ccache
+        if: ${{ always() && (github.event.inputs.use_ccache == 'true' || ((github.event.inputs.use_ccache || 'auto') == 'auto' && !contains(github.event.inputs.build_target, 'systemimage') && !contains(github.event.inputs.build_target, 'bacon'))) }}
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.ccache
+          key: ccache-evox-${{ github.event.inputs.device || 'karatep_mainline' }}-${{ github.run_id }}
 
       - name: Delete older ccache copies (the new one contains them)
         if: ${{ always() && (github.event.inputs.use_ccache == 'true' || ((github.event.inputs.use_ccache || 'auto') == 'auto' && !contains(github.event.inputs.build_target, 'systemimage') && !contains(github.event.inputs.build_target, 'bacon'))) }}
