@@ -1,0 +1,9 @@
+== 10:02:35Z mem used 2140/15983 MB avail 13843 swap 57/38911 MB load 1.20 1.93 1.86 disk 6G
+   cgroup mem 596MB swap 0MB events: low 0 high 0 max 326 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
+   top: provjobd1512395=98MB Runner.Worker=96MB Runner.Listener=61MB multipathd=41MB python3=31MB 
+== 10:03:35Z mem used 8631/15983 MB avail 7352 swap 55/38911 MB load 1.22 1.81 1.82 disk 6G
+   cgroup mem 8039MB swap 0MB events: low 0 high 0 max 326 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
+   top: ckati=6349MB provjobd1512395=99MB Runner.Worker=99MB Runner.Listener=62MB soong_ui=61MB 
+== 10:04:35Z mem used 12760/15983 MB avail 3223 swap 1330/38911 MB load 1.41 1.75 1.80 disk 7G
+   cgroup mem 11873MB swap 1206MB events: low 0 high 0 max 326 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
+   top: ckati=10680MB provjobd1512395=93MB Runner.Worker=67MB Runner.Listener=41MB multipathd=41MB 
