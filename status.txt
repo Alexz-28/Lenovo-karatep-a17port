@@ -1,7 +1,3 @@
-== 10:48:59Z mem used 2399/15983 MB avail 13584 swap 38/8191 MB load 1.50 2.26 2.01 disk 33G
-   cgroup mem 1931MB swap 0MB events: low 0 high 0 max 105 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
-   top: Runner.Worker=105MB provjobd3485728=99MB Runner.Listener=68MB multipathd=42MB python3=29MB 
-== 10:49:59Z mem used 7779/15983 MB avail 8204 swap 36/8191 MB load 1.36 2.09 1.97 disk 33G
    cgroup mem 8701MB swap 0MB events: low 0 high 0 max 105 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 
    top: ckati=5444MB Runner.Worker=107MB provjobd3485728=101MB Runner.Listener=68MB soong_ui=56MB 
 == 10:50:59Z mem used 13592/15983 MB avail 2391 swap 266/8191 MB load 1.54 2.02 1.96 disk 33G
@@ -493,3 +489,12 @@
 == 13:34:53Z mem used 5023/15983 MB avail 10960 swap 8175/8191 MB load 3.29 3.85 5.86 disk 24G
    cgroup mem 10428MB swap 8045MB events: low 0 high 0 max 25470 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 22 
    top: ninja=1182MB clang++-real=439MB clang++-real=393MB clang++-real=310MB soong_ui=287MB 
+== 13:35:54Z mem used 4192/15983 MB avail 11791 swap 8174/8191 MB load 3.35 3.76 5.70 disk 24G
+   cgroup mem 9619MB swap 8044MB events: low 0 high 0 max 25470 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 22 
+   top: ninja=1184MB soong_ui=290MB rustc=170MB clang++-real=106MB provjobd3485728=104MB 
+== 13:36:55Z mem used 4289/15983 MB avail 11694 swap 8173/8191 MB load 3.33 3.68 5.54 disk 24G
+   cgroup mem 9638MB swap 8043MB events: low 0 high 0 max 25470 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 22 
+   top: ninja=1186MB soong_ui=290MB clang++-real=142MB provjobd3485728=104MB Runner.Worker=85MB 
+== 13:37:55Z mem used 4265/15983 MB avail 11718 swap 8172/8191 MB load 3.26 3.60 5.40 disk 24G
+   cgroup mem 9686MB swap 8042MB events: low 0 high 0 max 25470 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 22 
+   top: ninja=1187MB soong_ui=297MB clang++-real=123MB provjobd3485728=106MB Runner.Worker=85MB 
