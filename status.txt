@@ -1,18 +1,3 @@
-== 10:08:00Z mem used 10459/15701 MB avail 5242 swap 3947/8191 MB load 7.97 6.92 4.74 disk 27G
-   cgroup mem 12114MB swap 3775MB events: low 0 high 0 max 20930 oom 1 oom_kill 1 oom_group_kill 0 sock_throttled 2 
-   top: ninja=5443MB java=2541MB provjobd3818649=101MB Runner.Worker=81MB soong_ui=75MB 
-[ 2723.627243] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/evoxbuild,task_memcg=/evoxbuild,task=ninja,pid=36865,uid=1001
-[ 2723.627251] Memory cgroup out of memory: Killed process 36865 (ninja) total-vm:10803100kB, anon-rss:6192488kB, file-rss:4488kB, shmem-rss:0kB, UID:1001 pgtables:19136kB oom_score_adj:500
-== 10:09:01Z mem used 9882/15701 MB avail 5818 swap 3946/8191 MB load 8.09 7.08 4.93 disk 27G
-   cgroup mem 11177MB swap 3774MB events: low 0 high 0 max 21180 oom 1 oom_kill 1 oom_group_kill 0 sock_throttled 2 
-   top: ninja=5444MB java=1665MB clang++-real=204MB provjobd3818649=98MB Runner.Worker=81MB 
-[ 2723.627243] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/evoxbuild,task_memcg=/evoxbuild,task=ninja,pid=36865,uid=1001
-[ 2723.627251] Memory cgroup out of memory: Killed process 36865 (ninja) total-vm:10803100kB, anon-rss:6192488kB, file-rss:4488kB, shmem-rss:0kB, UID:1001 pgtables:19136kB oom_score_adj:500
-== 10:10:02Z mem used 10673/15701 MB avail 5028 swap 3942/8191 MB load 8.64 7.43 5.19 disk 27G
-   cgroup mem 12076MB swap 3774MB events: low 0 high 0 max 21224 oom 1 oom_kill 1 oom_group_kill 0 sock_throttled 2 
-   top: ninja=5444MB java=2687MB provjobd3818649=98MB Runner.Worker=88MB soong_ui=79MB 
-[ 2723.627243] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/evoxbuild,task_memcg=/evoxbuild,task=ninja,pid=36865,uid=1001
-[ 2723.627251] Memory cgroup out of memory: Killed process 36865 (ninja) total-vm:10803100kB, anon-rss:6192488kB, file-rss:4488kB, shmem-rss:0kB, UID:1001 pgtables:19136kB oom_score_adj:500
 == 10:11:02Z mem used 8595/15701 MB avail 7106 swap 3942/8191 MB load 8.50 7.67 5.42 disk 27G
    cgroup mem 9901MB swap 3774MB events: low 0 high 0 max 21269 oom 1 oom_kill 1 oom_group_kill 0 sock_throttled 2 
    top: ninja=5444MB java=462MB clang++-real=309MB provjobd3818649=115MB Runner.Worker=89MB 
@@ -496,5 +481,20 @@
 == 11:47:47Z mem used 5653/15701 MB avail 10048 swap 8191/8191 MB load 2.15 2.34 2.61 disk 22G
    cgroup mem 11382MB swap 8041MB events: low 0 high 0 max 24183 oom 1 oom_kill 1 oom_group_kill 0 sock_throttled 2 
    top: ninja=1257MB clang++-real=862MB clang++-real=666MB soong_ui=322MB Runner.Worker=109MB 
+[ 2723.627243] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/evoxbuild,task_memcg=/evoxbuild,task=ninja,pid=36865,uid=1001
+[ 2723.627251] Memory cgroup out of memory: Killed process 36865 (ninja) total-vm:10803100kB, anon-rss:6192488kB, file-rss:4488kB, shmem-rss:0kB, UID:1001 pgtables:19136kB oom_score_adj:500
+== 11:48:49Z mem used 4945/15701 MB avail 10755 swap 8191/8191 MB load 2.05 2.28 2.57 disk 22G
+   cgroup mem 10270MB swap 8041MB events: low 0 high 0 max 24315 oom 1 oom_kill 1 oom_group_kill 0 sock_throttled 2 
+   top: ninja=1257MB clang++-real=390MB soong_ui=322MB Runner.Worker=109MB provjobd3818649=105MB 
+[ 2723.627243] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/evoxbuild,task_memcg=/evoxbuild,task=ninja,pid=36865,uid=1001
+[ 2723.627251] Memory cgroup out of memory: Killed process 36865 (ninja) total-vm:10803100kB, anon-rss:6192488kB, file-rss:4488kB, shmem-rss:0kB, UID:1001 pgtables:19136kB oom_score_adj:500
+== 11:49:49Z mem used 4394/15701 MB avail 11306 swap 8188/8191 MB load 2.44 2.35 2.58 disk 22G
+   cgroup mem 10007MB swap 8038MB events: low 0 high 0 max 24315 oom 1 oom_kill 1 oom_group_kill 0 sock_throttled 2 
+   top: ninja=1261MB soong_ui=338MB clang++-real=156MB clang++-real=118MB Runner.Worker=115MB 
+[ 2723.627243] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/evoxbuild,task_memcg=/evoxbuild,task=ninja,pid=36865,uid=1001
+[ 2723.627251] Memory cgroup out of memory: Killed process 36865 (ninja) total-vm:10803100kB, anon-rss:6192488kB, file-rss:4488kB, shmem-rss:0kB, UID:1001 pgtables:19136kB oom_score_adj:500
+== 11:50:49Z mem used 4213/15701 MB avail 11488 swap 8184/8191 MB load 2.57 2.42 2.59 disk 22G
+   cgroup mem 10037MB swap 8036MB events: low 0 high 0 max 24315 oom 1 oom_kill 1 oom_group_kill 0 sock_throttled 2 
+   top: ninja=1265MB soong_ui=376MB Runner.Worker=116MB provjobd3818649=101MB clang-real=59MB 
 [ 2723.627243] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/evoxbuild,task_memcg=/evoxbuild,task=ninja,pid=36865,uid=1001
 [ 2723.627251] Memory cgroup out of memory: Killed process 36865 (ninja) total-vm:10803100kB, anon-rss:6192488kB, file-rss:4488kB, shmem-rss:0kB, UID:1001 pgtables:19136kB oom_score_adj:500
