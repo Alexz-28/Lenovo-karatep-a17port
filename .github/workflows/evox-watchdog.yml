@@ -1,0 +1,54 @@
+name: Evolution X watchdog
+
+# Restarts a build chain whose runner died (disk full, out of memory, lost runner) before it could start
+# its own follow-up. It leaves alone a chain that has a run in progress, whose last run was cancelled by
+# hand or succeeded, and every chain once a system image release exists. At most 12 runs per chain.
+
+permissions:
+  contents: read
+  actions: write
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: evox-watchdog
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restart dead chains
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          R="$GITHUB_REPOSITORY"
+          if gh api "repos/$R/releases?per_page=100" --jq '.[].tag_name' | grep -q '^karatep_mainline-systemimage-'; then
+            echo "a system image release exists, nothing to restart"; exit 0
+          fi
+          gh api "repos/$R/actions/workflows/build-evox.yml/runs?per_page=100" --jq '.workflow_runs' > /tmp/runs.json
+          echo "active builds: $(jq '[.[]|select(.status=="in_progress" or .status=="queued")]|length' /tmp/runs.json)"
+          NOW=$(date +%s)
+          jq -c '.[]' evox/chains.json | while read -r C; do
+            TAG=$(echo "$C" | jq -r .tag); PIN=$(echo "$C" | jq -r .pin); IDS=$(echo "$C" | jq -c .runs)
+            jq --arg tag "$TAG" --argjson ids "$IDS" '[.[]|select((.id as $i|$ids|index($i)) or ((.display_title // "")|contains($tag)))]|sort_by(.created_at)' /tmp/runs.json > /tmp/chain.json
+            N=$(jq length /tmp/chain.json)
+            if [ "$N" = 0 ]; then echo "$TAG: no runs known, skipping"; continue; fi
+            if [ "$(jq '[.[]|select(.status=="in_progress" or .status=="queued")]|length' /tmp/chain.json)" != 0 ]; then echo "$TAG: running"; continue; fi
+            LAST=$(jq -c '.[-1]' /tmp/chain.json)
+            CONC=$(echo "$LAST" | jq -r .conclusion); UPD=$(date -d "$(echo "$LAST" | jq -r .updated_at)" +%s)
+            if [ "$CONC" = "success" ] || [ "$CONC" = "cancelled" ]; then echo "$TAG: last run $CONC, leaving it"; continue; fi
+            if [ "$N" -ge 12 ]; then echo "$TAG: already $N runs, giving up on this chain"; continue; fi
+            if [ $((NOW-UPD)) -lt 720 ]; then echo "$TAG: last run ended $(( (NOW-UPD)/60 )) min ago, waiting for its own follow-up"; continue; fi
+            echo "$TAG: dead (last run $CONC), restarting from its saved state"
+            gh workflow run build-evox.yml --repo "$R" --ref main \
+              -f evox_branch=cnb -f device=karatep_mainline -f build_target=systemimage -f build_type=userdebug \
+              -f with_dexpreopt=false -f use_ccache=true -f pin_from="$PIN" -f state_from="$TAG" \
+              -f compress_out=true -f chain_remaining=3 || echo "dispatch failed"
+          done

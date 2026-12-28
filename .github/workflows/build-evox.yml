@@ -1,4 +1,5 @@
 name: Build Evolution X (karatep_mainline)
+run-name: Build Evolution X (karatep_mainline) ${{ github.event.inputs.state_from }}
 
 permissions:
   contents: write
