@@ -1,12 +1,3 @@
-   cgroup mem 11583MB swap 8030MB events: low 0 high 0 max 16128 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 16 
-   top: java=2674MB ninja=1155MB clang++-real=156MB soong_ui=139MB provjobd3485728=101MB 
-== 11:54:46Z mem used 6599/15983 MB avail 9384 swap 8170/8191 MB load 10.31 10.52 9.95 disk 27G
-   cgroup mem 11562MB swap 8027MB events: low 0 high 0 max 16128 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 16 
-   top: java=2646MB ninja=1158MB soong_ui=139MB clang++-real=133MB provjobd3485728=100MB 
-== 11:55:48Z mem used 5757/15983 MB avail 10226 swap 8111/8191 MB load 11.17 10.69 10.04 disk 27G
-   cgroup mem 11227MB swap 7968MB events: low 0 high 0 max 16128 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 16 
-   top: java=1705MB ninja=1220MB htmlnotice=146MB soong_ui=139MB provjobd3485728=101MB 
-== 11:56:48Z mem used 7066/15983 MB avail 8917 swap 8191/8191 MB load 10.73 10.70 10.09 disk 27G
    cgroup mem 12304MB swap 8047MB events: low 0 high 0 max 16412 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 16 
    top: java=2962MB ninja=1143MB htmlnotice=267MB soong_ui=138MB provjobd3485728=125MB 
 == 11:57:48Z mem used 6901/15983 MB avail 9082 swap 8190/8191 MB load 9.77 10.47 10.05 disk 27G
@@ -498,3 +489,12 @@
 == 14:41:37Z mem used 5551/15983 MB avail 10432 swap 8099/8191 MB load 8.18 6.79 5.29 disk 14G
    cgroup mem 12009MB swap 7971MB events: low 0 high 0 max 31840 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 22 
    top: ninja=1298MB rustc=647MB soong_ui=514MB java=328MB rustc=281MB 
+== 14:42:38Z mem used 4968/15983 MB avail 11015 swap 8096/8191 MB load 7.81 6.99 5.46 disk 14G
+   cgroup mem 12111MB swap 7968MB events: low 0 high 0 max 31865 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 22 
+   top: ninja=1301MB soong_ui=514MB java=378MB rustc=338MB mkfs.erofs=118MB 
+== 14:43:38Z mem used 4645/15983 MB avail 11337 swap 8094/8191 MB load 8.97 7.43 5.71 disk 13G
+   cgroup mem 11957MB swap 7966MB events: low 0 high 0 max 32666 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 22 
+   top: ninja=1303MB soong_ui=514MB mkfs.erofs=187MB java=133MB provjobd3485728=109MB 
+== 14:44:38Z mem used 4758/15983 MB avail 11225 swap 8093/8191 MB load 10.29 8.11 6.05 disk 13G
+   cgroup mem 11881MB swap 7965MB events: low 0 high 0 max 32994 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 22 
+   top: ninja=1304MB soong_ui=514MB mkfs.erofs=312MB provjobd3485728=106MB Runner.Worker=87MB 
