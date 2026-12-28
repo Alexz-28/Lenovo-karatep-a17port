@@ -209,6 +209,21 @@ if [[ -n "$PRECHECK_TARGETS" ]]; then
     run_mka ${PRECHECK_TARGETS}
 fi
 
+# Disk guard: when the runner is nearly out of disk, stop ninja cleanly (like Ctrl-C) so the saved state can still be
+# written, instead of letting the runner die with nothing saved.
+if [[ "${PLAN_ONLY:-0}" != "1" ]]; then
+    (
+        while sleep 20; do
+            avail_mb=$(df -m --output=avail /home/runner 2>/dev/null | tail -1 | tr -dc 0-9)
+            if [[ -n "$avail_mb" ]] && (( avail_mb < ${DISK_GUARD_MB:-4500} )); then
+                echo "==> DISK GUARD: only ${avail_mb} MB free, stopping the build so its state can be saved"
+                pkill -INT -x soong_ui || pkill -INT -x ninja || true
+                break
+            fi
+        done
+    ) &
+fi
+
 echo "==> Building target: ${BUILD_TARGET} with -j${JOBS}"
 attempt=1; max_attempts=3
 until run_mka ${BUILD_TARGET}; do
