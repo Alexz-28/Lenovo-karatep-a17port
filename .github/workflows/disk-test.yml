@@ -9,28 +9,28 @@ on:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - name: Try a compressed btrfs loop disk
         run: |
-          df -h / | tail -1
-          sudo modprobe btrfs && echo "btrfs module ok" || echo "btrfs module MISSING"
-          grep -w btrfs /proc/filesystems || true
-          sudo apt-get update -qq && sudo apt-get install -y -qq btrfs-progs compsize >/dev/null && echo "tools ok"
+          set +e
+          df -h / | tail -1; uname -r; nproc
+          sudo apt-get update -qq; sudo apt-get install -y -qq btrfs-progs >/dev/null 2>&1; which mkfs.btrfs
           sudo mkdir -p /mnt/cdisk /mnt/img
-          sudo fallocate -l 1G /mnt/img/probe 2>/dev/null || true
           sudo truncate -s 100G /mnt/img/disk.img
-          sudo mkfs.btrfs -q -f /mnt/img/disk.img
-          sudo mount -o loop,compress=zstd:1,noatime,nodatacow=0 /mnt/img/disk.img /mnt/cdisk 2>&1 || sudo mount -o loop,compress=zstd:1,noatime /mnt/img/disk.img /mnt/cdisk
+          sudo mkfs.btrfs -q -f /mnt/img/disk.img; echo "mkfs rc=$?"
+          sudo mount -o loop,compress=zstd:1,noatime /mnt/img/disk.img /mnt/cdisk; echo "mount rc=$?"
           df -h /mnt/cdisk | tail -1
-          sudo chown -R "$USER" /mnt/cdisk
-          # write something that looks like sources and binaries: /usr (text, binaries), measure the real space used
-          time sudo cp -a /usr /mnt/cdisk/usr
-          sync
-          du -sh --apparent-size /mnt/cdisk | tail -1
-          sudo compsize -x /mnt/cdisk | head -5
-          df -h / | tail -1
-          ls -la /mnt/img/disk.img; du -sh /mnt/img/disk.img
-          # speed of many small writes, like a compile
-          time bash -c 'for i in $(seq 1 3000); do head -c 40000 /dev/urandom | base64 > /mnt/cdisk/f$i; done'
-          du -sh /mnt/img/disk.img
+          mount | grep cdisk
+          # small steps first, each with a time limit, so a hang shows up as a timeout
+          sudo mkdir /mnt/cdisk/t && sudo chown "$USER" /mnt/cdisk/t
+          echo "--- 200 MB of text-like data"
+          ( time timeout 120 bash -c 'for i in $(seq 1 200); do head -c 700000 /dev/urandom | base64 > /mnt/cdisk/t/a$i; done' ) 2>&1 | grep real
+          sync; du -sh --apparent-size /mnt/cdisk/t; du -sh /mnt/img/disk.img
+          echo "--- copy of /usr/lib (binaries)"
+          ( time timeout 300 cp -a /usr/lib /mnt/cdisk/t/lib ) 2>&1 | grep -E "real"; echo "cp rc=$?"
+          sync; du -sh --apparent-size /mnt/cdisk/t; du -sh /mnt/img/disk.img
+          echo "--- thousands of small files (like objects)"
+          ( time timeout 120 bash -c 'mkdir /mnt/cdisk/t/s; for i in $(seq 1 4000); do head -c 30000 /dev/zero | tr "\0" "x" > /mnt/cdisk/t/s/o$i; done' ) 2>&1 | grep real
+          sync; du -sh /mnt/img/disk.img
+          sudo dmesg | tail -25
