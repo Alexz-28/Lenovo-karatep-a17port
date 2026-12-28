@@ -34,10 +34,10 @@ jobs:
         run: |
           ls -la /tmp/rel
           for attempt in 1 2 3 4 5; do
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" /tmp/rel/* --clobber && exit 0
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$TAG" /tmp/rel/* --repo "$GITHUB_REPOSITORY" --clobber && exit 0
             else
-              gh release create "$TAG" /tmp/rel/* --target main --title "Evolution X karatep_mainline (${{ github.event.inputs.tag_target }} from run ${{ github.event.inputs.run_id }})" \
+              gh release create "$TAG" /tmp/rel/* --repo "$GITHUB_REPOSITORY" --target main --title "Evolution X karatep_mainline (${{ github.event.inputs.tag_target }} from run ${{ github.event.inputs.run_id }})" \
                 --notes "Published from the workflow artifact of run ${{ github.event.inputs.run_id }}. Untested on hardware." --prerelease && exit 0
             fi
             echo "attempt $attempt failed, retrying in 20s"; sleep 20
