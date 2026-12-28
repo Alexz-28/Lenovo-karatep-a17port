@@ -75,6 +75,10 @@ on:
         description: "Time limit of the build step in minutes (GitHub stops the whole job at 360)"
         required: false
         default: "1000"
+      compress_out:
+        description: "Keep the build folder out/ on a compressed btrfs disk (about half the space). Set true for runs that restore a saved state"
+        required: false
+        default: "false"
       chain_remaining:
         description: "If this run does not finish the build (timeout/crash), start this many follow-up runs on its own (ccache carries the progress over)"
         required: false
@@ -417,6 +421,20 @@ jobs:
             --title "Source revision pin (run ${GITHUB_RUN_ID})" \
             --notes "Exact source revisions used by run ${GITHUB_RUN_ID}. Follow-up runs sync to these so the saved plan and compile cache stay valid." || echo "::warning::could not publish the pin"
 
+      - name: Mount a compressed disk for the build folder out/
+        if: ${{ (github.event.inputs.compress_out || 'false') == 'true' }}
+        run: |
+          set -e
+          sudo apt-get install -y -qq btrfs-progs >/dev/null
+          sudo modprobe btrfs
+          mkdir -p /home/runner/evox/out
+          sudo truncate -s 140G /home/runner/out.img
+          sudo mkfs.btrfs -q -f /home/runner/out.img
+          sudo mount -o loop,compress=zstd:1,noatime /home/runner/out.img /home/runner/evox/out
+          sudo chown "$(id -u):$(id -g)" /home/runner/evox/out
+          mount | grep evox/out
+          df -h /home/runner/evox/out /home/runner/evox | tail -2
+
       - name: Restore the saved build state (continue where the last run stopped)
         id: staterestore
         if: ${{ (github.event.inputs.state_from || '') != '' }}
@@ -599,6 +617,7 @@ jobs:
             -f zram_gb="${{ github.event.inputs.zram_gb || '4' }}" \
             -f reserve_mb="${{ github.event.inputs.reserve_mb || '3584' }}" \
             -f state_from="${{ github.event.inputs.state_from || format('evox-state-{0}', github.run_id) }}" \
+            -f compress_out="${{ github.event.inputs.compress_out || 'false' }}" \
             -f chain_remaining="$N"
 
       - name: Upload error.log on failure

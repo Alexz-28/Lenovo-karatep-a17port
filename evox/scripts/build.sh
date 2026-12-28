@@ -213,6 +213,7 @@ echo "==> Building target: ${BUILD_TARGET} with -j${JOBS}"
 attempt=1; max_attempts=3
 until run_mka ${BUILD_TARGET}; do
     rc=$?
+    if (( rc == 130 || rc == 143 || rc == 124 )); then echo "==> stopped by the time limit (exit ${rc}), not retrying"; exit "$rc"; fi
     if (( attempt >= max_attempts )); then echo "==> giving up after ${attempt} attempts"; exit "$rc"; fi
     attempt=$((attempt+1)); (( JOBS > 1 )) && JOBS=$((JOBS-1))
     echo "==> build stopped (exit ${rc}); resuming where ninja left off, attempt ${attempt}/${max_attempts} with -j${JOBS}"
