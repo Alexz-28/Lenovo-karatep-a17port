@@ -1,0 +1,29 @@
+name: Release permission test
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Try creating releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          echo "hello" > /tmp/a.txt
+          echo "--- A: with --target <sha>"
+          gh release create permtest-a /tmp/a.txt --repo "$GITHUB_REPOSITORY" --target "${{ github.sha }}" --title "permtest a" --notes x --prerelease; echo "rc=$?"
+          echo "--- B: no target"
+          gh release create permtest-b /tmp/a.txt --repo "$GITHUB_REPOSITORY" --title "permtest b" --notes x --prerelease; echo "rc=$?"
+          echo "--- C: target main"
+          gh release create permtest-c /tmp/a.txt --repo "$GITHUB_REPOSITORY" --target main --title "permtest c" --notes x --prerelease; echo "rc=$?"
+          echo "--- D: a 100 MB file"
+          head -c 100000000 /dev/urandom > /tmp/big.bin
+          gh release create permtest-d /tmp/big.bin --repo "$GITHUB_REPOSITORY" --target main --title "permtest d" --notes x --prerelease; echo "rc=$?"
+          for t in permtest-a permtest-b permtest-c permtest-d; do gh release delete "$t" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null; done
