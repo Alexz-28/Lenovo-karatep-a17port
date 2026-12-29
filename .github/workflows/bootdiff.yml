@@ -1,0 +1,34 @@
+name: Compare the original and the rooted boot images
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          mkdir -p /tmp/b && cd /tmp/b
+          gh release download evox-root-1 --repo "$GITHUB_REPOSITORY" --pattern 'evox-original-boot.img' --pattern 'evox-boot-bakasu-plain-for-lk2nd-fastboot.img' --pattern 'evox-boot-bakasu.img'
+          ls -l
+          for f in evox-original-boot.img evox-boot-bakasu-plain-for-lk2nd-fastboot.img evox-boot-bakasu.img; do
+            echo "=================== $f"
+            python3 "$GITHUB_WORKSPACE/bakasu/bootimg.py" info "$f" 2>&1 | head -30
+          done
+          python3 "$GITHUB_WORKSPACE/bakasu/bootimg.py" ikconfig evox-original-boot.img orig.config 2>&1 | tail -2
+          python3 "$GITHUB_WORKSPACE/bakasu/bootimg.py" ikconfig evox-boot-bakasu-plain-for-lk2nd-fastboot.img root.config 2>&1 | tail -2
+          python3 "$GITHUB_WORKSPACE/bakasu/bootimg.py" dtb evox-original-boot.img orig.dtb 2>&1 | tail -1
+          python3 "$GITHUB_WORKSPACE/bakasu/bootimg.py" dtb evox-boot-bakasu-plain-for-lk2nd-fastboot.img root.dtb 2>&1 | tail -1
+          sha256sum orig.dtb root.dtb
+          echo "=================== config diff (original vs rooted)"
+          diff <(grep -v '^#' orig.config | sort) <(grep -v '^#' root.config | sort) | head -150
+          echo "=================== config lines count"; wc -l orig.config root.config
