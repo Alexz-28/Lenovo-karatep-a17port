@@ -76,6 +76,10 @@ on:
         description: "Time limit of the build step in minutes (GitHub stops the whole job at 360)"
         required: false
         default: "1000"
+      save_final_state:
+        description: "Also save the build state when the build succeeds (so later changes only rebuild what they touch)"
+        required: false
+        default: "false"
       compress_out:
         description: "Keep the build folder out/ on a compressed btrfs disk (about half the space). Set true for runs that restore a saved state"
         required: false
@@ -541,7 +545,7 @@ jobs:
           timeout -s INT -k 180 "${LEFT}s" bash "${{ github.workspace }}/evox/scripts/build.sh" /home/runner/evox
 
       - name: Save the build state for the next run
-        if: ${{ always() && steps.build.outcome != 'success' && steps.build.outcome != 'skipped' }}
+        if: ${{ always() && steps.build.outcome != 'skipped' && (steps.build.outcome != 'success' || (github.event.inputs.save_final_state || 'false') == 'true') }}
         timeout-minutes: 45
         env:
           GH_TOKEN: ${{ github.token }}
