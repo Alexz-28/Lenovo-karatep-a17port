@@ -285,6 +285,21 @@ jobs:
           echo "Manifest project counts: total=$(wc -l < /tmp/all_projects.list) batch1=$(wc -l < /tmp/batch1.list) batch2=$(wc -l < /tmp/batch2.list) batch3=$(wc -l < /tmp/batch3.list)"
           : > /tmp/pinned_revs.tsv
 
+          # disk guard: stop the sync with a readable log before the runner itself dies of a full disk
+          rm -f /tmp/diskguard
+          (
+            while sleep 15; do
+              AV=$(df -BG --output=avail /home/runner/evox | tail -1 | tr -dc 0-9)
+              if [ "${AV:-99}" -lt 6 ]; then
+                touch /tmp/diskguard
+                echo "DISK GUARD: only ${AV} GB free, stopping the sync. Biggest folders:"
+                du -x -d2 --threshold=2G /home/runner/evox 2>/dev/null | sort -h | tail -25
+                pkill -f "repo sync" || true; pkill -f git-lfs || true; pkill -x git || true
+                break
+              fi
+            done
+          ) &
+
           sync_chunk() {
             local -a projs=("$@")
             [ "${#projs[@]}" -gt 0 ] || return 0
@@ -292,7 +307,7 @@ jobs:
               if repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch "${projs[@]}"; then
                 break
               fi
-              if [ "$attempt" -eq 3 ]; then
+              if [ "$attempt" -eq 3 ] || [ -e /tmp/diskguard ]; then
                 exit 1
               fi
               echo "repo sync failed (attempt $attempt), retrying in 30s..."
