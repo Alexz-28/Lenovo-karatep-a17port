@@ -1,5 +1,5 @@
 name: Build Evolution X (karatep_mainline)
-run-name: Build Evolution X (karatep_mainline) ${{ github.event.inputs.state_from }}
+run-name: ${{ github.event.inputs.plan_only == 'true' && 'PLAN ' || 'Build ' }}${{ github.event.inputs.manifest_url || 'Evolution-X' }} ${{ github.event.inputs.evox_branch }} ${{ github.event.inputs.state_from }}
 
 permissions:
   contents: write
@@ -8,8 +8,18 @@ permissions:
 on:
   workflow_dispatch:
     inputs:
+      manifest_url:
+        description: "ROM manifest repository (default Evolution X)"
+        required: false
+        default: "https://github.com/Evolution-X/manifest"
+        type: string
+      plan_only:
+        description: "true = sync, pin and plan only, save the plan cache and stop (no build)"
+        required: false
+        default: "false"
+        type: string
       evox_branch:
-        description: "Evolution X manifest branch (cnb = Android 17, cnb-q2 = Android 17 QPR2)"
+        description: "ROM manifest branch. Evolution X: cnb = Android 17, cnb-q2 = Android 17 QPR2"
         required: true
         default: "cnb"
         type: string
@@ -240,7 +250,7 @@ jobs:
           PIN_FROM: ${{ github.event.inputs.pin_from }}
         run: |
           cd /home/runner/evox
-          repo init -u https://github.com/Evolution-X/manifest -b "${{ github.event.inputs.evox_branch || 'cnb' }}" --depth=1 --git-lfs
+          repo init -u "${{ github.event.inputs.manifest_url || 'https://github.com/Evolution-X/manifest' }}" -b "${{ github.event.inputs.evox_branch || 'cnb' }}" --depth=1 --git-lfs
           mkdir -p .repo/local_manifests
           cp "${{ github.workspace }}/evox/local_manifests/karatep_mainline.xml" .repo/local_manifests/karatep_mainline.xml
           if [ -n "${PIN_FROM}" ]; then
@@ -523,6 +533,7 @@ jobs:
 
       - name: Build Evolution X (${{ github.event.inputs.build_target }})
         id: build
+        if: ${{ (github.event.inputs.plan_only || 'false') != 'true' }}
         timeout-minutes: 355
         env:
           DEVICE_CODENAME: ${{ github.event.inputs.device || 'karatep_mainline' }}
@@ -583,14 +594,14 @@ jobs:
           done
 
       - name: Save ccache
-        if: ${{ always() && (github.event.inputs.use_ccache == 'true' || ((github.event.inputs.use_ccache || 'auto') == 'auto' && !contains(github.event.inputs.build_target, 'systemimage') && !contains(github.event.inputs.build_target, 'bacon'))) }}
+        if: ${{ always() && (github.event.inputs.plan_only || 'false') != 'true' && (github.event.inputs.use_ccache == 'true' || ((github.event.inputs.use_ccache || 'auto') == 'auto' && !contains(github.event.inputs.build_target, 'systemimage') && !contains(github.event.inputs.build_target, 'bacon'))) }}
         uses: actions/cache/save@v4
         with:
           path: /home/runner/.ccache
           key: ccache-evox-${{ github.event.inputs.device || 'karatep_mainline' }}-${{ github.run_id }}
 
       - name: Delete older ccache copies (the new one contains them)
-        if: ${{ always() && (github.event.inputs.use_ccache == 'true' || ((github.event.inputs.use_ccache || 'auto') == 'auto' && !contains(github.event.inputs.build_target, 'systemimage') && !contains(github.event.inputs.build_target, 'bacon'))) }}
+        if: ${{ always() && (github.event.inputs.plan_only || 'false') != 'true' && (github.event.inputs.use_ccache == 'true' || ((github.event.inputs.use_ccache || 'auto') == 'auto' && !contains(github.event.inputs.build_target, 'systemimage') && !contains(github.event.inputs.build_target, 'bacon'))) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -605,13 +616,14 @@ jobs:
           done
 
       - name: Start the next run in the chain
-        if: ${{ !cancelled() && steps.build.outcome != 'success' && (github.event.inputs.chain_remaining || '0') != '0' }}
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' && steps.build.outcome != 'success' && (github.event.inputs.chain_remaining || '0') != '0' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           N=$(( ${{ github.event.inputs.chain_remaining || 0 }} - 1 ))
           echo "this run did not finish the build; starting follow-up run with chain_remaining=$N"
           gh workflow run build-evox.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" \
+            -f manifest_url="${{ github.event.inputs.manifest_url || 'https://github.com/Evolution-X/manifest' }}" \
             -f evox_branch="${{ github.event.inputs.evox_branch }}" \
             -f device="${{ github.event.inputs.device || 'karatep_mainline' }}" \
             -f build_target="${{ github.event.inputs.build_target }}" \
@@ -634,7 +646,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Prepare release artifacts
-        if: success()
+        if: ${{ success() && (github.event.inputs.plan_only || 'false') != 'true' }}
         id: artifacts
         env:
           DEVICE_CODENAME: ${{ github.event.inputs.device || 'karatep_mainline' }}
