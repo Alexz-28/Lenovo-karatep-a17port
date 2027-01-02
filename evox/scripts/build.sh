@@ -136,6 +136,12 @@ start_diag() {
 start_diag || true
 
 set +u
+# RisingOS: no bundled Google apps (the light build), and skip its MicroG download hook (403 on CI)
+if [ -d vendor/microg ]; then
+  export WITH_GMS=false
+  rm -f vendor/microg/vendorsetup.sh
+  echo "==> RisingOS tree: WITH_GMS=false, MicroG download hook removed"
+fi
 source build/envsetup.sh
 source vendor/lineage/vars/aosp_target_release
 lunch "lineage_${DEVICE_CODENAME}-${aosp_target_release}-${BUILD_TYPE}"
